@@ -1,13 +1,14 @@
 import { createListenerRegistry } from "../lib/async.js";
 import {
-  computeUniqueShortcutChars,
-  filterContainers,
-  getNextIndex,
-} from "../lib/filter.js";
+  findCustomShortcutMatch,
+  resolveContainerShortcuts,
+} from "../lib/container-shortcuts.js";
+import { filterContainers, getNextIndex } from "../lib/filter.js";
 import {
   applySettingsChanges,
   DEFAULT_SETTINGS,
   STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH,
+  STORAGE_KEY_CONTAINER_SHORTCUTS,
   STORAGE_KEY_EXTENSION_ENABLED,
   STORAGE_KEY_GROUP_BY_CONTAINER,
   saveSettings,
@@ -67,7 +68,9 @@ export async function createPickerController(deps = {}) {
 
   let allContainers = [];
   let filteredContainers = [];
+  let customShortcuts = {};
   let shortcutChars = new Map();
+  let activeCustomShortcutChars = new Map();
   let activeIndex = 0;
   let autoOpenSingleMatch = false;
   let groupTabsByContainer = false;
@@ -80,7 +83,13 @@ export async function createPickerController(deps = {}) {
   const announcer = createStatusAnnouncer(announcerEl);
 
   function getActiveShortcutChars(hasQuery) {
-    return autoOpenSingleMatch && !hasQuery ? shortcutChars : null;
+    if (hasQuery) {
+      return null;
+    }
+    if (autoOpenSingleMatch) {
+      return shortcutChars;
+    }
+    return activeCustomShortcutChars.size > 0 ? activeCustomShortcutChars : null;
   }
 
   function renderList(hasQuery) {
@@ -162,6 +171,7 @@ export async function createPickerController(deps = {}) {
         [STORAGE_KEY_EXTENSION_ENABLED]: extensionEnabled,
         [STORAGE_KEY_GROUP_BY_CONTAINER]: groupTabsByContainer,
         [STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH]: autoOpenSingleMatch,
+        [STORAGE_KEY_CONTAINER_SHORTCUTS]: customShortcuts,
       },
       changes
     );
@@ -174,10 +184,22 @@ export async function createPickerController(deps = {}) {
       groupTabsByContainer = Boolean(next[STORAGE_KEY_GROUP_BY_CONTAINER]);
       renderHeaderBar();
     }
-    if (changedKeys.has(STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH)) {
-      autoOpenSingleMatch = Boolean(next[STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH]);
+    if (changedKeys.has(STORAGE_KEY_CONTAINER_SHORTCUTS)) {
+      customShortcuts =
+        /** @type {Record<string, string>} */ (next[STORAGE_KEY_CONTAINER_SHORTCUTS]) ??
+        {};
+      syncShortcuts();
+      containerManager.onShortcutsChanged?.();
+    }
+    if (
+      changedKeys.has(STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH) ||
+      changedKeys.has(STORAGE_KEY_CONTAINER_SHORTCUTS)
+    ) {
+      if (changedKeys.has(STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH)) {
+        autoOpenSingleMatch = Boolean(next[STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH]);
+      }
       if (!unavailableReason && !client.isSettled() && allContainers.length > 0) {
-        renderList(searchInput.value.trim().length > 0);
+        renderCurrentList();
       }
     }
   }
@@ -207,16 +229,22 @@ export async function createPickerController(deps = {}) {
     return client.pickContainer(cookieStoreId, chosen?.name);
   }
 
+  function syncShortcuts() {
+    const resolved = resolveContainerShortcuts(allContainers, customShortcuts);
+    shortcutChars = resolved.merged;
+    activeCustomShortcutChars = resolved.custom;
+  }
+
   function setContainers(nextContainers) {
     allContainers = nextContainers;
-    shortcutChars = computeUniqueShortcutChars(allContainers);
+    syncShortcuts();
   }
 
   function renderCurrentList(preferredCookieStoreId = null) {
     const query = searchInput?.value ?? "";
     const hasQuery = query.trim().length > 0;
     filteredContainers = hasQuery
-      ? filterContainers(allContainers, query)
+      ? filterContainers(allContainers, query, customShortcuts)
       : allContainers.slice();
     if (filteredContainers.length === 0) {
       activeIndex = -1;
@@ -254,10 +282,20 @@ export async function createPickerController(deps = {}) {
     client,
     announcer,
     getContainers: () => allContainers,
+    getCustomShortcuts: () => customShortcuts,
+    getResolvedShortcuts: () => ({
+      merged: shortcutChars,
+      custom: activeCustomShortcutChars,
+    }),
     onContainersChanged(nextContainers) {
       setContainers(nextContainers);
       renderCurrentList();
       renderHeaderBar();
+    },
+    onShortcutsChanged(nextShortcuts) {
+      customShortcuts = nextShortcuts ?? {};
+      syncShortcuts();
+      renderCurrentList();
     },
     onClose({ restoreFocus }) {
       if (restoreFocus) {
@@ -274,20 +312,22 @@ export async function createPickerController(deps = {}) {
     }
     const query = searchInput.value;
     const hasQuery = query.trim().length > 0;
-    filteredContainers = filterContainers(allContainers, query);
+    filteredContainers = filterContainers(allContainers, query, customShortcuts);
     activeIndex = filteredContainers.length > 0 ? 0 : -1;
     renderList(hasQuery);
 
     const composing = isComposing || Boolean(event?.isComposing);
-    if (
-      autoOpenSingleMatch &&
-      hasQuery &&
-      !composing &&
-      filteredContainers.length === 1
-    ) {
-      announcer.clear();
-      pickContainer(filteredContainers[0].cookieStoreId);
-      return;
+    const customMatch = hasQuery
+      ? findCustomShortcutMatch(allContainers, query, customShortcuts)
+      : null;
+    if (autoOpenSingleMatch && hasQuery && !composing) {
+      const autoTarget =
+        customMatch ?? (filteredContainers.length === 1 ? filteredContainers[0] : null);
+      if (autoTarget) {
+        announcer.clear();
+        pickContainer(autoTarget.cookieStoreId);
+        return;
+      }
     }
 
     announcer.announceFilterCount(filteredContainers.length, hasQuery);
@@ -385,6 +425,7 @@ export async function createPickerController(deps = {}) {
     allContainers = [];
     filteredContainers = [];
     shortcutChars = new Map();
+    activeCustomShortcutChars = new Map();
     activeIndex = -1;
     autoOpenSingleMatch = false;
 
@@ -407,6 +448,7 @@ export async function createPickerController(deps = {}) {
     }
     if (emptyStateEl) emptyStateEl.textContent = DEFAULT_EMPTY_STATE_TEXT;
 
+    customShortcuts = loaded.containerShortcuts ?? {};
     setContainers(loaded.containers);
     autoOpenSingleMatch = loaded.autoOpenSingleMatch;
 
@@ -432,6 +474,7 @@ export async function createPickerController(deps = {}) {
       groupTabsByContainer,
       unavailableReason,
       extensionEnabled,
+      containerShortcuts: { ...customShortcuts },
       isManaging: containerManager.isOpen(),
     }),
     destroy: cleanup,

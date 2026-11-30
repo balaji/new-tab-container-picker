@@ -1,9 +1,15 @@
+import {
+  areContainerShortcutsEqual,
+  normalizeContainerShortcutsMap,
+} from "./container-shortcuts.js";
+
 export const STORAGE_KEY_OPEN_ON_NEW_TAB = "openOnNewTab";
 export const STORAGE_KEY_OPEN_ON_EXTERNAL_LINK = "openOnExternalLink";
 export const STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH = "autoOpenSingleMatch";
 export const STORAGE_KEY_EXTENSION_ENABLED = "extensionEnabled";
 export const STORAGE_KEY_GROUP_BY_CONTAINER = "groupTabsByContainer";
 export const STORAGE_KEY_CONTAINER_GROUP_ORDER = "containerGroupOrder";
+export const STORAGE_KEY_CONTAINER_SHORTCUTS = "containerShortcuts";
 
 export const CONTAINER_GROUP_ORDER_FIREFOX = "container-order";
 export const CONTAINER_GROUP_ORDER_OLDEST_TAB = "oldest-tab";
@@ -19,6 +25,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   [STORAGE_KEY_EXTENSION_ENABLED]: true,
   [STORAGE_KEY_GROUP_BY_CONTAINER]: false,
   [STORAGE_KEY_CONTAINER_GROUP_ORDER]: CONTAINER_GROUP_ORDER_FIREFOX,
+  [STORAGE_KEY_CONTAINER_SHORTCUTS]: Object.freeze({}),
 });
 
 const BOOLEAN_SETTING_KEYS = [
@@ -29,15 +36,22 @@ const BOOLEAN_SETTING_KEYS = [
   STORAGE_KEY_GROUP_BY_CONTAINER,
 ];
 
-const SETTING_KEYS = [...BOOLEAN_SETTING_KEYS, STORAGE_KEY_CONTAINER_GROUP_ORDER];
+const SETTING_KEYS = [
+  ...BOOLEAN_SETTING_KEYS,
+  STORAGE_KEY_CONTAINER_GROUP_ORDER,
+  STORAGE_KEY_CONTAINER_SHORTCUTS,
+];
 
 /**
  * Normalize a single setting value according to its key's schema, falling back to DEFAULT_SETTINGS.
  * @param {string} key
  * @param {unknown} rawValue
- * @returns {boolean | string}
+ * @returns {boolean | string | Record<string, string>}
  */
 export function normalizeSettingValue(key, rawValue) {
+  if (key === STORAGE_KEY_CONTAINER_SHORTCUTS) {
+    return normalizeContainerShortcutsMap(rawValue);
+  }
   if (key === STORAGE_KEY_CONTAINER_GROUP_ORDER) {
     return VALID_CONTAINER_GROUP_ORDERS.includes(rawValue)
       ? /** @type {string} */ (rawValue)
@@ -52,7 +66,7 @@ export function normalizeSettingValue(key, rawValue) {
 /**
  * Normalize a raw settings record into a validated settings object with defaults.
  * @param {unknown} raw
- * @returns {{ openOnNewTab: boolean, openOnExternalLink: boolean, autoOpenSingleMatch: boolean, extensionEnabled: boolean, groupTabsByContainer: boolean, containerGroupOrder: string }}
+ * @returns {{ openOnNewTab: boolean, openOnExternalLink: boolean, autoOpenSingleMatch: boolean, extensionEnabled: boolean, groupTabsByContainer: boolean, containerGroupOrder: string, containerShortcuts: Record<string, string> }}
  */
 export function normalizeSettings(raw) {
   const source = raw && typeof raw === "object" ? raw : {};
@@ -60,7 +74,7 @@ export function normalizeSettings(raw) {
   for (const key of SETTING_KEYS) {
     result[key] = normalizeSettingValue(key, source[key]);
   }
-  return /** @type {{ openOnNewTab: boolean, openOnExternalLink: boolean, autoOpenSingleMatch: boolean, extensionEnabled: boolean, groupTabsByContainer: boolean, containerGroupOrder: string }} */ (
+  return /** @type {{ openOnNewTab: boolean, openOnExternalLink: boolean, autoOpenSingleMatch: boolean, extensionEnabled: boolean, groupTabsByContainer: boolean, containerGroupOrder: string, containerShortcuts: Record<string, string> }} */ (
     result
   );
 }
@@ -83,7 +97,11 @@ export function applySettingsChanges(current, changes) {
   for (const key of SETTING_KEYS) {
     if (key in changes) {
       const resolved = normalizeSettingValue(key, changes[key]?.newValue);
-      if (next[key] !== resolved) {
+      const isDifferent =
+        key === STORAGE_KEY_CONTAINER_SHORTCUTS
+          ? !areContainerShortcutsEqual(next[key], resolved)
+          : next[key] !== resolved;
+      if (isDifferent) {
         changedFromCurrent = true;
       }
       next[key] = resolved;
@@ -97,18 +115,18 @@ export function applySettingsChanges(current, changes) {
 /**
  * Load extension settings from a WebExtension storage area, falling back to defaults.
  * @param {{ get?: (keys: string[]) => Promise<Record<string, unknown>> } | undefined} storageArea
- * @returns {Promise<{ openOnNewTab: boolean, openOnExternalLink: boolean, autoOpenSingleMatch: boolean, extensionEnabled: boolean, groupTabsByContainer: boolean, containerGroupOrder: string }>}
+ * @returns {Promise<{ openOnNewTab: boolean, openOnExternalLink: boolean, autoOpenSingleMatch: boolean, extensionEnabled: boolean, groupTabsByContainer: boolean, containerGroupOrder: string, containerShortcuts: Record<string, string> }>}
  */
 export async function loadSettings(storageArea) {
   if (typeof storageArea?.get !== "function") {
-    return { ...DEFAULT_SETTINGS };
+    return { ...DEFAULT_SETTINGS, [STORAGE_KEY_CONTAINER_SHORTCUTS]: {} };
   }
 
   try {
     const stored = await storageArea.get(SETTING_KEYS);
     return normalizeSettings(stored);
   } catch {
-    return { ...DEFAULT_SETTINGS };
+    return { ...DEFAULT_SETTINGS, [STORAGE_KEY_CONTAINER_SHORTCUTS]: {} };
   }
 }
 
@@ -140,6 +158,16 @@ export async function saveSettings(storageArea, partial) {
   ) {
     updates[STORAGE_KEY_CONTAINER_GROUP_ORDER] =
       partial[STORAGE_KEY_CONTAINER_GROUP_ORDER];
+  }
+
+  const rawShortcuts = partial[STORAGE_KEY_CONTAINER_SHORTCUTS];
+  if (
+    rawShortcuts &&
+    typeof rawShortcuts === "object" &&
+    !Array.isArray(rawShortcuts)
+  ) {
+    updates[STORAGE_KEY_CONTAINER_SHORTCUTS] =
+      normalizeContainerShortcutsMap(rawShortcuts);
   }
 
   if (Object.keys(updates).length === 0) {

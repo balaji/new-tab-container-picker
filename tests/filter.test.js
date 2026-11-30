@@ -146,3 +146,45 @@ test("computeUniqueShortcutChars restricts to letters/digits, skips combining/mu
   assert.equal(computeUniqueShortcutChars([]).size, 0);
   assert.equal(computeUniqueShortcutChars(null).size, 0);
 });
+
+test("filterContainers and computeUniqueShortcutChars honor custom shortcut overrides", () => {
+  const containers = [
+    { cookieStoreId: "work", name: "Work" },
+    { cookieStoreId: "tech", name: "Tech" },
+    { cookieStoreId: "hobby", name: "Hobby" },
+    { cookieStoreId: "social", name: "Social" },
+    { cookieStoreId: "firefox-default", name: "Default", isDefault: true },
+  ];
+
+  // Baseline: Tech has no unique character
+  const baseline = computeUniqueShortcutChars(containers);
+  assert.equal(baseline.has("tech"), false);
+  assert.equal(baseline.get("work"), "w");
+
+  // Assign "x" (not in Tech's name) and "t" (also in Default's name)
+  const customX = { tech: "x" };
+  assert.deepEqual(
+    filterContainers(containers, "x", customX).map((c) => c.cookieStoreId),
+    ["tech"]
+  );
+  assert.deepEqual(
+    filterContainers(containers, "X", customX).map((c) => c.cookieStoreId),
+    ["tech"]
+  );
+
+  const customT = { tech: "t" };
+  assert.deepEqual(
+    filterContainers(containers, "t", customT).map((c) => c.cookieStoreId),
+    ["tech", "firefox-default"]
+  );
+  // Multi-character query ignores single-key custom overrides
+  assert.deepEqual(
+    filterContainers(containers, "def", customT).map((c) => c.cookieStoreId),
+    ["firefox-default"]
+  );
+
+  // Overriding with "w" displaces Work to its next free unique character ("r")
+  const merged = computeUniqueShortcutChars(containers, { tech: "w" });
+  assert.equal(merged.get("tech"), "w");
+  assert.equal(merged.get("work"), "r");
+});

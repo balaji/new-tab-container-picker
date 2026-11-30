@@ -26,6 +26,7 @@ test("options page loads shortcut and toggle defaults, stored values, and permis
     extensionEnabled: true,
     groupTabsByContainer: false,
     containerGroupOrder: "container-order",
+    containerShortcuts: {},
     shortcut: "Ctrl+Shift+U",
   });
   ctrlA.destroy();

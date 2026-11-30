@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  applySettingsChanges,
   CONTAINER_GROUP_ORDER_FIREFOX,
   CONTAINER_GROUP_ORDER_OLDEST_TAB,
   DEFAULT_SETTINGS,
@@ -8,6 +9,7 @@ import {
   normalizeSettings,
   STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH,
   STORAGE_KEY_CONTAINER_GROUP_ORDER,
+  STORAGE_KEY_CONTAINER_SHORTCUTS,
   STORAGE_KEY_EXTENSION_ENABLED,
   STORAGE_KEY_GROUP_BY_CONTAINER,
   STORAGE_KEY_OPEN_ON_EXTERNAL_LINK,
@@ -26,6 +28,7 @@ test("normalizeSettings fills defaults for missing, null, partial, or invalid-ty
     extensionEnabled: true,
     groupTabsByContainer: false,
     containerGroupOrder: CONTAINER_GROUP_ORDER_FIREFOX,
+    containerShortcuts: {},
   });
 
   assert.deepEqual(
@@ -35,6 +38,7 @@ test("normalizeSettings fills defaults for missing, null, partial, or invalid-ty
       [STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH]: 1,
       [STORAGE_KEY_GROUP_BY_CONTAINER]: "true",
       [STORAGE_KEY_CONTAINER_GROUP_ORDER]: "bogus-order",
+      [STORAGE_KEY_CONTAINER_SHORTCUTS]: ["bad"],
     }),
     DEFAULT_SETTINGS
   );
@@ -46,6 +50,11 @@ test("normalizeSettings fills defaults for missing, null, partial, or invalid-ty
       [STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH]: true,
       [STORAGE_KEY_GROUP_BY_CONTAINER]: true,
       [STORAGE_KEY_CONTAINER_GROUP_ORDER]: CONTAINER_GROUP_ORDER_OLDEST_TAB,
+      [STORAGE_KEY_CONTAINER_SHORTCUTS]: {
+        "firefox-container-1": " X ",
+        "firefox-container-2": "x",
+        "firefox-container-3": "ab",
+      },
     }),
     {
       openOnNewTab: true,
@@ -54,6 +63,7 @@ test("normalizeSettings fills defaults for missing, null, partial, or invalid-ty
       extensionEnabled: true,
       groupTabsByContainer: true,
       containerGroupOrder: CONTAINER_GROUP_ORDER_OLDEST_TAB,
+      containerShortcuts: { "firefox-container-1": "x" },
     }
   );
 });
@@ -71,6 +81,7 @@ test("loadSettings reads storage keys safely and falls back to defaults on error
         [STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH]: true,
         [STORAGE_KEY_GROUP_BY_CONTAINER]: true,
         [STORAGE_KEY_CONTAINER_GROUP_ORDER]: CONTAINER_GROUP_ORDER_OLDEST_TAB,
+        [STORAGE_KEY_CONTAINER_SHORTCUTS]: { "firefox-container-1": "x" },
       };
     },
   };
@@ -81,6 +92,7 @@ test("loadSettings reads storage keys safely and falls back to defaults on error
     extensionEnabled: true,
     groupTabsByContainer: true,
     containerGroupOrder: CONTAINER_GROUP_ORDER_OLDEST_TAB,
+    containerShortcuts: { "firefox-container-1": "x" },
   });
   assert.deepEqual(requestedKeys, [
     STORAGE_KEY_OPEN_ON_NEW_TAB,
@@ -89,6 +101,7 @@ test("loadSettings reads storage keys safely and falls back to defaults on error
     STORAGE_KEY_EXTENSION_ENABLED,
     STORAGE_KEY_GROUP_BY_CONTAINER,
     STORAGE_KEY_CONTAINER_GROUP_ORDER,
+    STORAGE_KEY_CONTAINER_SHORTCUTS,
   ]);
 
   const emptyStorage = {
@@ -156,4 +169,35 @@ test("saveSettings persists valid boolean keys and ignores invalid or unknown en
     saveSettings(failingStorage, { [STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH]: true }),
     /Quota exceeded/
   );
+});
+
+test("saveSettings and applySettingsChanges normalize and compare containerShortcuts by value", async () => {
+  const writes = [];
+  const mockStorage = {
+    async set(obj) {
+      writes.push(obj);
+    },
+  };
+
+  assert.equal(
+    await saveSettings(mockStorage, {
+      [STORAGE_KEY_CONTAINER_SHORTCUTS]: { c1: "X", c2: "x", c3: "!" },
+    }),
+    true
+  );
+  assert.deepEqual(writes, [{ containerShortcuts: { c1: "x" } }]);
+
+  const unchanged = applySettingsChanges(
+    { ...DEFAULT_SETTINGS, containerShortcuts: { c1: "x" } },
+    { containerShortcuts: { newValue: { c1: "X" } } }
+  );
+  assert.equal(unchanged.changedKeys.has(STORAGE_KEY_CONTAINER_SHORTCUTS), true);
+  assert.equal(unchanged.changedFromCurrent, false);
+
+  const changed = applySettingsChanges(
+    { ...DEFAULT_SETTINGS, containerShortcuts: { c1: "x" } },
+    { containerShortcuts: { newValue: { c1: "y" } } }
+  );
+  assert.equal(changed.changedFromCurrent, true);
+  assert.deepEqual(changed.next.containerShortcuts, { c1: "y" });
 });

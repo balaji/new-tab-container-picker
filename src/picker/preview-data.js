@@ -1,3 +1,4 @@
+import { normalizeContainerShortcutsMap } from "../lib/container-shortcuts.js";
 import { reorderContainersList, sanitizeColorCode } from "../lib/containers.js";
 
 export const PREVIEW_CONTAINERS = [
@@ -53,10 +54,16 @@ export const PREVIEW_CONTAINERS = [
  */
 export function createPreviewContainerStore() {
   let containers = PREVIEW_CONTAINERS.map((c) => ({ ...c }));
+  let containerShortcuts = {};
   let nextId = 100;
 
   return {
     list: () => containers.map((c) => ({ ...c })),
+    getShortcuts: () => ({ ...containerShortcuts }),
+    saveShortcuts(nextMap) {
+      containerShortcuts = normalizeContainerShortcutsMap(nextMap);
+      return { ok: true, containerShortcuts: { ...containerShortcuts } };
+    },
     create(details) {
       const name = typeof details?.name === "string" ? details.name.trim() : "";
       if (!name || !details?.color || !details?.icon) {
@@ -103,7 +110,11 @@ export function createPreviewContainerStore() {
       containers = containers.filter(
         (c) => c.cookieStoreId !== cookieStoreId || c.isDefault
       );
-      return { ok: containers.length < before };
+      const removed = containers.length < before;
+      if (removed && Object.hasOwn(containerShortcuts, cookieStoreId)) {
+        delete containerShortcuts[cookieStoreId];
+      }
+      return { ok: removed };
     },
     move(cookieStoreId, targetIndex) {
       const fromIndex = containers.findIndex(

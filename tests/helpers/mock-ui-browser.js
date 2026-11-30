@@ -40,6 +40,7 @@ export function createTestPickerApi({
   identities = SAMPLE_IDENTITIES,
   incognito = false,
   autoOpenSingleMatch = false,
+  containerShortcuts = {},
   containersMode = "enabled",
   supportMove = true,
   failMove = false,
@@ -47,10 +48,17 @@ export function createTestPickerApi({
   failCreate = false,
   failUpdate = false,
   failRemove = false,
+  failSaveSettings = false,
   supportedColors = null,
   supportedIcons = null,
 } = {}) {
   const mutableIdentities = identities.map((c) => ({ ...c }));
+  const localStore = {
+    autoOpenSingleMatch,
+    containerShortcuts: { ...containerShortcuts },
+  };
+  const storageOnChangedListeners = new Set();
+  const storageWrites = [];
   const createdTabs = [];
   const moveCalls = [];
   const createCalls = [];
@@ -157,7 +165,33 @@ export function createTestPickerApi({
     storage: {
       local: {
         async get() {
-          return { autoOpenSingleMatch };
+          return {
+            ...localStore,
+            containerShortcuts: { ...localStore.containerShortcuts },
+          };
+        },
+        async set(updates) {
+          storageWrites.push(updates);
+          if (failSaveSettings) {
+            throw new Error("Storage write failed");
+          }
+          const changes = {};
+          for (const [k, v] of Object.entries(updates)) {
+            const oldValue = localStore[k];
+            localStore[k] = v;
+            changes[k] = { oldValue, newValue: v };
+          }
+          for (const fn of [...storageOnChangedListeners]) {
+            fn(changes, "local");
+          }
+        },
+      },
+      onChanged: {
+        addListener(fn) {
+          storageOnChangedListeners.add(fn);
+        },
+        removeListener(fn) {
+          storageOnChangedListeners.delete(fn);
         },
       },
     },
@@ -181,6 +215,13 @@ export function createTestPickerApi({
     createCalls,
     updateCalls,
     removeCalls,
+    storageWrites,
+    localStore,
+    emitStorageChange(changes, areaName = "local") {
+      for (const fn of [...storageOnChangedListeners]) {
+        fn(changes, areaName);
+      }
+    },
     getIdentities: () => mutableIdentities.map((c) => ({ ...c })),
     getOpenOptionsCalls: () => openOptionsCalls,
   };

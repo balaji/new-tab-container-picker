@@ -35,6 +35,7 @@ test("init loads openOnNewTab, openOnExternalLink, autoOpenSingleMatch, and grou
     extensionEnabled: true,
     groupTabsByContainer: false,
     containerGroupOrder: "container-order",
+    containerShortcuts: {},
   });
 
   const enabledMock = createMockBrowserForSettings({
@@ -58,6 +59,7 @@ test("init loads openOnNewTab, openOnExternalLink, autoOpenSingleMatch, and grou
     extensionEnabled: true,
     groupTabsByContainer: true,
     containerGroupOrder: "oldest-tab",
+    containerShortcuts: {},
   });
 });
 
@@ -99,6 +101,7 @@ test("handleStorageChanged guards non-local areas and normalizes invalid values"
     extensionEnabled: true,
     groupTabsByContainer: true,
     containerGroupOrder: "oldest-tab",
+    containerShortcuts: {},
   });
   assert.equal(state.isNewTabModeEnabled(), false);
   assert.equal(state.isExternalLinkModeEnabled(), true);
@@ -122,6 +125,7 @@ test("handleStorageChanged guards non-local areas and normalizes invalid values"
     extensionEnabled: true,
     groupTabsByContainer: false,
     containerGroupOrder: "container-order",
+    containerShortcuts: {},
   });
 });
 

@@ -1,20 +1,19 @@
 import { createListenerRegistry } from "../lib/async.js";
+import { pruneContainerShortcuts } from "../lib/container-shortcuts.js";
 import {
   DEFAULT_CONTAINER_COLORS,
   DEFAULT_CONTAINER_ICONS,
-  SAFE_CONTAINER_ICON_URL_RE,
 } from "../lib/containers.js";
 import { createDragReorderController } from "./drag-reorder.js";
+import { createManageForm } from "./manage-form.js";
 import {
-  applyFallbackContainerChange,
   findManageDragHandle,
   renderManageContainerList,
+  renderManageDefaultRow,
   renderManagePreviewBadge,
-  renderRadioGroup,
 } from "./manage-renderer.js";
 import { createReorderCoordinator } from "./reorder-coordinator.js";
 
-const SAVE_CONTAINER_ERROR = "Couldn\u2019t save the container. Try again.";
 const DELETE_CONTAINER_ERROR = "Couldn\u2019t delete the container. Try again.";
 
 /**
@@ -25,7 +24,10 @@ const DELETE_CONTAINER_ERROR = "Couldn\u2019t delete the container. Try again.";
  *   client: object,
  *   announcer: { announceImmediate: (text: string) => void },
  *   getContainers: () => Array<object>,
+ *   getCustomShortcuts?: () => Record<string, string>,
+ *   getResolvedShortcuts?: () => { merged: Map<string, string>, custom: Map<string, string> },
  *   onContainersChanged?: (containers: Array<object>) => void,
+ *   onShortcutsChanged?: (shortcuts: Record<string, string>) => void,
  *   onClose?: (options?: { restoreFocus?: boolean }) => void,
  *   setErrorMessage: (message: string) => void,
  * }} deps
@@ -36,7 +38,10 @@ export function createContainerManager({
   client,
   announcer,
   getContainers,
+  getCustomShortcuts = () => ({}),
+  getResolvedShortcuts = () => ({ merged: new Map(), custom: new Map() }),
   onContainersChanged,
+  onShortcutsChanged,
   onClose,
   setErrorMessage,
 }) {
@@ -48,6 +53,7 @@ export function createContainerManager({
       close: () => {},
       isOpen: () => false,
       handleEscape: () => false,
+      onShortcutsChanged: () => {},
       destroy: () => {},
     };
   }
@@ -58,14 +64,9 @@ export function createContainerManager({
   const listPanel = byId("manage-list-panel");
   const listEl = byId("manage-container-list");
   const emptyEl = byId("manage-empty-state");
+  const defaultContainerEl = byId("manage-default-container");
   const formEl = byId("manage-form");
-  const previewEl = byId("manage-preview");
-  const nameInput = byId("manage-name-input");
-  const nameErrorEl = byId("manage-name-error");
-  const colorGroupEl = byId("manage-color-group");
-  const iconGroupEl = byId("manage-icon-group");
   const formCancelBtn = byId("manage-form-cancel");
-  const formSubmitBtn = byId("manage-form-submit");
   const deletePanel = byId("manage-delete-panel");
   const deletePreviewEl = byId("manage-delete-preview");
   const deleteMessageEl = byId("manage-delete-message");
@@ -73,13 +74,9 @@ export function createContainerManager({
   const deleteConfirmBtn = byId("manage-delete-confirm");
 
   let subview = "closed";
-  let editingId = null;
   let deletingContainer = null;
   let lastTriggerEl = null;
   let supportedOptions = null;
-  let colorInputs = [];
-  let iconInputs = [];
-  let nameDirty = false;
   let mutating = false;
   let destroyed = false;
 
@@ -141,78 +138,8 @@ export function createContainerManager({
     );
   }
 
-  const getSelectedColor = () =>
-    colorInputs.find((i) => i.checked)?.value ??
-    getOptions().colors[0]?.color ??
-    "blue";
-  const getSelectedIcon = () =>
-    iconInputs.find((i) => i.checked)?.value ??
-    getOptions().icons[0]?.icon ??
-    "fingerprint";
-
-  function setNameError(message) {
-    if (nameErrorEl) {
-      nameErrorEl.textContent = message ?? "";
-      nameErrorEl.hidden = !message;
-    }
-    if (nameInput) {
-      if (message) nameInput.setAttribute("aria-invalid", "true");
-      else nameInput.removeAttribute("aria-invalid");
-    }
-  }
-
   function renderPreviewBadge(targetEl, container) {
     renderManagePreviewBadge(doc, targetEl, container, getOptions());
-  }
-
-  function updateFormPreview() {
-    renderPreviewBadge(previewEl, {
-      name: nameInput?.value?.trim() || "Container name",
-      color: getSelectedColor(),
-      icon: getSelectedIcon(),
-    });
-  }
-
-  function renderRadioOptions(selectedColor, selectedIcon) {
-    const { colors, icons } = getOptions();
-    colorInputs = renderRadioGroup(doc, {
-      groupEl: colorGroupEl,
-      name: "container-color",
-      idPrefix: "manage-color",
-      entries: colors,
-      valueKey: "color",
-      selectedValue: selectedColor,
-      labelClass: "color-swatch",
-      decorate(label, entry) {
-        label.style?.setProperty?.("--swatch-color", entry.colorCode);
-        const dot = doc.createElement("span");
-        dot.className = "color-swatch-dot";
-        dot.setAttribute("aria-hidden", "true");
-        return dot;
-      },
-    });
-    iconInputs = renderRadioGroup(doc, {
-      groupEl: iconGroupEl,
-      name: "container-icon",
-      idPrefix: "manage-icon",
-      entries: icons,
-      valueKey: "icon",
-      selectedValue: selectedIcon,
-      labelClass: "icon-swatch",
-      decorate(_label, entry) {
-        const glyph = doc.createElement("span");
-        glyph.setAttribute("aria-hidden", "true");
-        const safeUrl =
-          entry.iconUrl && SAFE_CONTAINER_ICON_URL_RE.test(entry.iconUrl)
-            ? entry.iconUrl
-            : null;
-        glyph.className = safeUrl
-          ? "icon-swatch-glyph icon-swatch-glyph--masked"
-          : "icon-swatch-glyph icon-swatch-glyph--dot";
-        if (safeUrl) glyph.style?.setProperty?.("--icon-url", `url("${safeUrl}")`);
-        return glyph;
-      },
-    });
   }
 
   function showSubview(nextSubview) {
@@ -225,14 +152,18 @@ export function createContainerManager({
   }
 
   function renderManageList() {
+    const containers = getContainers();
+    const { merged, custom } = getResolvedShortcuts();
     renderManageContainerList(doc, {
       listEl,
       emptyEl,
-      containers: getContainers(),
+      containers,
       reorderable: reorderCoordinator.canReorder(),
+      shortcutChars: merged,
+      customShortcutChars: custom,
       onEdit: (container, editBtn) => {
         if (!dragReorder.shouldSuppressClick()) {
-          openForm(container, editBtn);
+          manageForm.open(container, editBtn);
         }
       },
       onDelete: (container, deleteBtn) => {
@@ -242,45 +173,28 @@ export function createContainerManager({
       },
       onHandlePointerDown: dragReorder.handlePointerDown,
     });
+    renderManageDefaultRow(doc, {
+      containerEl: defaultContainerEl,
+      defaultContainer: containers.find((c) => c.isDefault) ?? null,
+      shortcutChars: merged,
+      customShortcutChars: custom,
+      onEdit: (container, editBtn) => {
+        if (!dragReorder.shouldSuppressClick()) {
+          manageForm.open(container, editBtn);
+        }
+      },
+    });
   }
 
   function showListView({ focusTarget = titleEl } = {}) {
-    editingId = null;
+    manageForm.clearEditing();
     deletingContainer = null;
     setErrorMessage("");
-    setNameError("");
+    manageForm.resetErrors();
     if (titleEl) titleEl.textContent = "Manage containers";
     showSubview("list");
     renderManageList();
     focusTarget?.focus?.();
-  }
-
-  function openForm(container = null, triggerEl = addBtn) {
-    lastTriggerEl = triggerEl;
-    editingId = container?.cookieStoreId ?? null;
-    nameDirty = false;
-    setErrorMessage("");
-    setNameError("");
-
-    const { colors, icons } = getOptions();
-    const initialColor = colors.some((c) => c.color === container?.color)
-      ? container.color
-      : (colors[0]?.color ?? "blue");
-    const initialIcon = icons.some((i) => i.icon === container?.icon)
-      ? container.icon
-      : (icons[0]?.icon ?? "fingerprint");
-
-    if (titleEl) titleEl.textContent = editingId ? "Edit container" : "New container";
-    if (formSubmitBtn) {
-      formSubmitBtn.textContent = editingId ? "Save changes" : "Add container";
-      formSubmitBtn.disabled = false;
-    }
-    if (nameInput) nameInput.value = container?.name ?? "";
-
-    renderRadioOptions(initialColor, initialIcon);
-    showSubview("form");
-    updateFormPreview();
-    nameInput?.focus?.();
   }
 
   function openDeleteConfirm(container, triggerEl = null) {
@@ -304,6 +218,7 @@ export function createContainerManager({
     errorText,
     successText,
     fallbackUpdater,
+    onAfterContainersUpdated,
   }) {
     if (mutating) return;
     mutating = true;
@@ -321,39 +236,45 @@ export function createContainerManager({
       const reloaded = await client.reloadContainers({ allowEmpty: true });
       const nextContainers = reloaded ?? fallbackUpdater(getContainers(), result);
       onContainersChanged?.(nextContainers);
+      const postWarning = await onAfterContainersUpdated?.(result, nextContainers);
       if (destroyed) return;
       mutating = false;
-      announcer.announceImmediate(successText);
       showListView({ focusTarget: titleEl });
+      if (postWarning) {
+        setErrorMessage(postWarning);
+        announcer.announceImmediate(postWarning);
+      } else {
+        announcer.announceImmediate(successText);
+      }
     } finally {
       mutating = false;
       if (btn) btn.disabled = false;
     }
   }
 
-  async function handleFormSubmit(event) {
-    event?.preventDefault?.();
-    const name = nameInput?.value?.trim() ?? "";
-    if (!name) {
-      setNameError("Enter a container name.");
-      nameInput?.focus?.();
-      return;
-    }
-    const targetId = editingId;
-    const details = { name, color: getSelectedColor(), icon: getSelectedIcon() };
-    await runMutation({
-      activeSubview: "form",
-      btn: formSubmitBtn,
-      action: () =>
-        targetId
-          ? client.updateContainer(targetId, details)
-          : client.createContainer(details),
-      errorText: SAVE_CONTAINER_ERROR,
-      successText: targetId ? `Updated container ${name}` : `Created container ${name}`,
-      fallbackUpdater: (prev, result) =>
-        applyFallbackContainerChange(prev, targetId, result.container),
-    });
-  }
+  const manageForm = createManageForm({
+    doc,
+    client,
+    announcer,
+    listeners,
+    getContainers,
+    getCustomShortcuts,
+    getOptions,
+    isDestroyed: () => destroyed,
+    isFormOpen: () => subview === "form",
+    isMutating: () => mutating,
+    setMutating: (val) => {
+      mutating = val;
+    },
+    runMutation,
+    onShortcutsChanged,
+    setErrorMessage,
+    showSubview,
+    showListView,
+    onOpenForm: (triggerEl) => {
+      lastTriggerEl = triggerEl;
+    },
+  });
 
   async function handleDeleteConfirm() {
     if (!deletingContainer) return;
@@ -366,6 +287,18 @@ export function createContainerManager({
       successText: `Deleted container ${target.name}`,
       fallbackUpdater: (prev) =>
         prev.filter((c) => c.cookieStoreId !== target.cookieStoreId),
+      onAfterContainersUpdated: async (_result, nextContainers) => {
+        const currentShortcuts = getCustomShortcuts() ?? {};
+        if (!Object.hasOwn(currentShortcuts, target.cookieStoreId)) {
+          return null;
+        }
+        const pruned = pruneContainerShortcuts(currentShortcuts, nextContainers);
+        const res = await client.saveContainerShortcuts(pruned);
+        if (!destroyed && res?.ok) {
+          onShortcutsChanged?.(res.containerShortcuts);
+        }
+        return null;
+      },
     });
   }
 
@@ -378,12 +311,12 @@ export function createContainerManager({
     if (subview === "closed") return;
     dragReorder.cancelActiveDrag({ announce: false });
     subview = "closed";
-    editingId = null;
+    manageForm.clearEditing();
     deletingContainer = null;
     manageView.hidden = true;
     if (pickerView) pickerView.hidden = false;
     setErrorMessage("");
-    setNameError("");
+    manageForm.resetErrors();
     onClose?.({ restoreFocus });
   }
 
@@ -399,8 +332,7 @@ export function createContainerManager({
       if (!destroyed) {
         supportedOptions = loadedOptions;
         if (subview === "form") {
-          renderRadioOptions(getSelectedColor(), getSelectedIcon());
-          updateFormPreview();
+          manageForm.refreshOptions();
         }
       }
     }
@@ -423,7 +355,7 @@ export function createContainerManager({
 
     const target = event.target ?? doc.activeElement;
     const itemEl = target?.closest?.(".manage-item");
-    if (!itemEl) {
+    if (!itemEl || itemEl.classList?.contains("manage-item--default")) {
       return;
     }
     const isHandle = Boolean(target?.closest?.(".manage-drag-handle"));
@@ -453,20 +385,8 @@ export function createContainerManager({
     if (subview === "form" || subview === "delete") returnToList();
     else if (subview === "list") close();
   });
-  listeners.addDom(addBtn, "click", () => openForm(null, addBtn));
+  listeners.addDom(addBtn, "click", () => manageForm.open(null, addBtn));
   listeners.addDom(formCancelBtn, "click", returnToList);
-  listeners.addDom(formEl, "submit", handleFormSubmit);
-  listeners.addDom(nameInput, "input", () => {
-    nameDirty = true;
-    setNameError("");
-    updateFormPreview();
-  });
-  listeners.addDom(nameInput, "blur", () => {
-    if (nameDirty && !(nameInput?.value?.trim() ?? ""))
-      setNameError("Enter a container name.");
-  });
-  listeners.addDom(colorGroupEl, "change", updateFormPreview);
-  listeners.addDom(iconGroupEl, "change", updateFormPreview);
   listeners.addDom(deleteCancelBtn, "click", returnToList);
   listeners.addDom(deleteConfirmBtn, "click", handleDeleteConfirm);
 
@@ -474,6 +394,11 @@ export function createContainerManager({
     open,
     close,
     isOpen: () => subview !== "closed",
+    onShortcutsChanged: () => {
+      if (subview === "list") {
+        renderManageList();
+      }
+    },
     handleEscape: () => {
       if (subview === "form" || subview === "delete") {
         returnToList();
