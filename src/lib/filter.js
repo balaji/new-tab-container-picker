@@ -80,11 +80,7 @@ export function filterContainers(containers, query) {
   }
 
   scored.sort(
-    (a, b) =>
-      a.rank - b.rank ||
-      a.tie1 - b.tie1 ||
-      a.tie2 - b.tie2 ||
-      a.index - b.index
+    (a, b) => a.rank - b.rank || a.tie1 - b.tie1 || a.tie2 - b.tie2 || a.index - b.index
   );
 
   return scored.map((entry) => entry.item);
@@ -154,6 +150,6 @@ export function getNextIndex(currentIndex, delta, length) {
   if (length <= 0) {
     return -1;
   }
-  const base = currentIndex < 0 ? 0 : currentIndex;
+  const base = Math.max(0, currentIndex);
   return (((base + delta) % length) + length) % length;
 }

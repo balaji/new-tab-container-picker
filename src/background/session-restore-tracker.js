@@ -1,44 +1,20 @@
-import { parseHttpUrl } from "../lib/tab-detection.js";
+import { createSingleFlightRunner } from "../lib/async.js";
+import {
+  getClosedTabUrl,
+  normalizeSessionUrlKeys,
+  normalizeStoreKey,
+} from "../lib/tab-detection.js";
+import { TtlMap, TtlSet } from "../lib/ttl-store.js";
 
 export const TAB_SESSION_SEEN_KEY = "ntcp_seen";
 export const DEFAULT_RESTORED_TTL_MS = 5000;
 export const DEFAULT_FORGOTTEN_TTL_MS = 5000;
 export const DEFAULT_SYNC_TIMEOUT_MS = 100;
 
-/**
- * Normalize an HTTP(S) URL into an exact hashless key and a scheme-agnostic key
- * (so http -> https HSTS upgrades on restore still match).
- * @param {unknown} rawUrl
- * @returns {{ urlKey: string, looseKey: string } | null}
- */
-export function normalizeSessionUrlKeys(rawUrl) {
-  const normalized = parseHttpUrl(rawUrl);
-  if (!normalized) {
-    return null;
-  }
-  try {
-    const parsed = new URL(normalized);
-    parsed.hash = "";
-    return {
-      urlKey: parsed.href,
-      looseKey: `${parsed.host}${parsed.pathname}${parsed.search}`,
-    };
-  } catch {
-    return {
-      urlKey: normalized,
-      looseKey: normalized,
-    };
-  }
-}
-
-function normalizeStoreKey(cookieStoreId) {
-  return typeof cookieStoreId === "string" && cookieStoreId.length > 0
-    ? cookieStoreId
-    : null;
-}
+export { normalizeSessionUrlKeys };
 
 function extractTabEntry(tab) {
-  const keys = normalizeSessionUrlKeys(tab?.url || tab?.pendingUrl);
+  const keys = normalizeSessionUrlKeys(getClosedTabUrl(tab));
   if (!keys) {
     return null;
   }
@@ -97,8 +73,7 @@ function entryMatchesRequest(entry, requestKeys, requestStoreKey) {
     return false;
   }
   const urlMatches =
-    entry.urlKey === requestKeys.urlKey ||
-    entry.looseKey === requestKeys.looseKey;
+    entry.urlKey === requestKeys.urlKey || entry.looseKey === requestKeys.looseKey;
   if (!urlMatches) {
     return false;
   }
@@ -139,44 +114,12 @@ export function createSessionRestoreTracker(browserApi, deps = {}) {
   let knownClosedSessions = new Map();
   /** @type {string[]} */
   let knownClosedOrder = [];
-  /** @type {Set<{ urlKey: string, looseKey: string, storeKey: string | null, timerId: ReturnType<typeof setTimeout> }>} */
-  const recentlyRestored = new Set();
-  /** @type {Map<string, ReturnType<typeof setTimeout>>} */
-  const selfForgottenKeys = new Map();
+  /** @type {TtlSet<{ urlKey: string, looseKey: string, storeKey: string | null }>} */
+  const recentlyRestored = new TtlSet(restoredTtlMs);
+  /** @type {TtlMap<string, boolean>} */
+  const selfForgottenKeys = new TtlMap(forgottenTtlMs);
   /** @type {Set<number>} */
   const stampedTabIds = new Set();
-  /** @type {Promise<void> | null} */
-  let activeSync = null;
-  let rerunSync = false;
-
-  function addRecentlyRestoredEntry(entry) {
-    const record = {
-      urlKey: entry.urlKey,
-      looseKey: entry.looseKey,
-      storeKey: entry.storeKey,
-      timerId: null,
-    };
-    record.timerId = setTimeout(() => {
-      recentlyRestored.delete(record);
-    }, restoredTtlMs);
-    recentlyRestored.add(record);
-  }
-
-  function clearRecentlyRestoredEntry(record) {
-    if (!record) {
-      return;
-    }
-    clearTimeout(record.timerId);
-    recentlyRestored.delete(record);
-  }
-
-  function clearForgottenKey(key) {
-    const timerId = selfForgottenKeys.get(key);
-    if (timerId !== undefined) {
-      clearTimeout(timerId);
-      selfForgottenKeys.delete(key);
-    }
-  }
 
   /**
    * Record that our own cleaner is forgetting a closed session key so its removal
@@ -187,13 +130,17 @@ export function createSessionRestoreTracker(browserApi, deps = {}) {
     if (typeof key !== "string" || key.length === 0) {
       return;
     }
-    clearForgottenKey(key);
     knownClosedSessions.delete(key);
     knownClosedOrder = knownClosedOrder.filter((k) => k !== key);
-    const timerId = setTimeout(() => {
-      selfForgottenKeys.delete(key);
-    }, forgottenTtlMs);
-    selfForgottenKeys.set(key, timerId);
+    selfForgottenKeys.set(key, true, forgottenTtlMs);
+  }
+
+  async function persistTabSeenStamp(tabId) {
+    try {
+      await browserApi.sessions.setTabValue(tabId, TAB_SESSION_SEEN_KEY, 1);
+    } catch {
+      stampedTabIds.delete(tabId);
+    }
   }
 
   /**
@@ -210,15 +157,7 @@ export function createSessionRestoreTracker(browserApi, deps = {}) {
       return;
     }
     stampedTabIds.add(tabId);
-    try {
-      Promise.resolve(
-        browserApi.sessions.setTabValue(tabId, TAB_SESSION_SEEN_KEY, 1)
-      ).catch(() => {
-        stampedTabIds.delete(tabId);
-      });
-    } catch {
-      stampedTabIds.delete(tabId);
-    }
+    void persistTabSeenStamp(tabId);
   }
 
   /**
@@ -260,8 +199,7 @@ export function createSessionRestoreTracker(browserApi, deps = {}) {
       return;
     }
 
-    const { map: nextMap, order: nextOrder } =
-      buildClosedSessionSnapshot(recent);
+    const { map: nextMap, order: nextOrder } = buildClosedSessionSnapshot(recent);
 
     if (hasSnapshot && knownClosedSessions.size > 0) {
       let newCount = 0;
@@ -296,7 +234,7 @@ export function createSessionRestoreTracker(browserApi, deps = {}) {
           continue;
         }
         for (const entry of entries) {
-          addRecentlyRestoredEntry(entry);
+          recentlyRestored.add({ ...entry }, restoredTtlMs);
         }
       }
     }
@@ -306,9 +244,9 @@ export function createSessionRestoreTracker(browserApi, deps = {}) {
     hasSnapshot = true;
   }
 
-  async function runSyncLoop() {
+  const runSync = createSingleFlightRunner(async ({ consumeRerun }) => {
     do {
-      rerunSync = false;
+      consumeRerun();
       let recent;
       try {
         recent = await browserApi.sessions.getRecentlyClosed();
@@ -316,8 +254,8 @@ export function createSessionRestoreTracker(browserApi, deps = {}) {
         break;
       }
       applySnapshot(recent);
-    } while (rerunSync);
-  }
+    } while (consumeRerun());
+  });
 
   /**
    * Refresh the closed-session snapshot and record any closed tabs/windows
@@ -328,17 +266,7 @@ export function createSessionRestoreTracker(browserApi, deps = {}) {
     if (typeof browserApi?.sessions?.getRecentlyClosed !== "function") {
       return;
     }
-    if (activeSync) {
-      rerunSync = true;
-      return activeSync;
-    }
-    activeSync = runSyncLoop();
-    try {
-      await activeSync;
-    } finally {
-      activeSync = null;
-      rerunSync = false;
-    }
+    return runSync();
   }
 
   function consumeRecentlyRestored(rawUrl, cookieStoreId) {
@@ -350,7 +278,7 @@ export function createSessionRestoreTracker(browserApi, deps = {}) {
 
     for (const record of recentlyRestored) {
       if (entryMatchesRequest(record, requestKeys, requestStoreKey)) {
-        clearRecentlyRestoredEntry(record);
+        recentlyRestored.delete(record);
         return true;
       }
     }
@@ -391,10 +319,7 @@ export function createSessionRestoreTracker(browserApi, deps = {}) {
       typeof browserApi?.sessions?.getTabValue === "function"
     ) {
       try {
-        const seen = await browserApi.sessions.getTabValue(
-          tabId,
-          TAB_SESSION_SEEN_KEY
-        );
+        const seen = await browserApi.sessions.getTabValue(tabId, TAB_SESSION_SEEN_KEY);
         if (seen) {
           return true;
         }
@@ -431,14 +356,9 @@ export function createSessionRestoreTracker(browserApi, deps = {}) {
     hasSnapshot = false;
     knownClosedSessions.clear();
     knownClosedOrder = [];
-    for (const record of [...recentlyRestored]) {
-      clearRecentlyRestoredEntry(record);
-    }
-    for (const key of [...selfForgottenKeys.keys()]) {
-      clearForgottenKey(key);
-    }
+    recentlyRestored.clear();
+    selfForgottenKeys.clear();
     stampedTabIds.clear();
-    rerunSync = false;
   }
 
   return {

@@ -3,7 +3,8 @@ import {
   getEffectiveTabUrl,
   shouldIgnoreCreatedTab,
 } from "../lib/tab-detection.js";
-import { isOwnPickerUrl } from "./browser-actions.js";
+import { TtlMap, TtlSet } from "../lib/ttl-store.js";
+import { isOwnPickerTab, isOwnPickerUrl } from "./browser-actions.js";
 
 export const DEFAULT_PENDING_TIMEOUT_MS = 500;
 export const DEFAULT_IGNORED_TAB_TTL_MS = 5000;
@@ -25,9 +26,8 @@ export function createTabWatcher(browserApi, deps = {}) {
   const pendingTimeoutMs = deps.pendingTimeoutMs ?? DEFAULT_PENDING_TIMEOUT_MS;
   const ignoredTabTtlMs = deps.ignoredTabTtlMs ?? DEFAULT_IGNORED_TAB_TTL_MS;
 
-  const pendingTabs = new Map();
-  const ignoredTabIds = new Set();
-  const ignoredTimers = new Map();
+  const pendingTabs = new TtlMap(pendingTimeoutMs);
+  const ignoredTabIds = new TtlSet(ignoredTabTtlMs);
   let expectedOwnTabUntil = 0;
 
   function shouldIgnore(tab) {
@@ -35,24 +35,6 @@ export function createTabWatcher(browserApi, deps = {}) {
       enabled: isEnabled(),
       ignoredTabIds,
     });
-  }
-
-  function clearPending(tabId) {
-    const entry = pendingTabs.get(tabId);
-    if (!entry) {
-      return;
-    }
-    clearTimeout(entry.timerId);
-    pendingTabs.delete(tabId);
-  }
-
-  function clearIgnored(tabId) {
-    const timerId = ignoredTimers.get(tabId);
-    if (timerId !== undefined) {
-      clearTimeout(timerId);
-      ignoredTimers.delete(tabId);
-    }
-    ignoredTabIds.delete(tabId);
   }
 
   /**
@@ -63,13 +45,7 @@ export function createTabWatcher(browserApi, deps = {}) {
     if (typeof tabId !== "number") {
       return;
     }
-    clearIgnored(tabId);
-    ignoredTabIds.add(tabId);
-    const timerId = setTimeout(() => {
-      ignoredTimers.delete(tabId);
-      ignoredTabIds.delete(tabId);
-    }, ignoredTabTtlMs);
-    ignoredTimers.set(tabId, timerId);
+    ignoredTabIds.add(tabId, ignoredTabTtlMs);
   }
 
   /**
@@ -94,11 +70,26 @@ export function createTabWatcher(browserApi, deps = {}) {
     return false;
   }
 
-  function isOwnTab(tab) {
-    return (
-      isOwnPickerUrl(browserApi.runtime, tab?.url) ||
-      isOwnPickerUrl(browserApi.runtime, tab?.pendingUrl)
-    );
+  async function resolvePendingTab(tabId) {
+    let freshTab;
+    try {
+      freshTab = await browserApi.tabs.get(tabId);
+    } catch {
+      return;
+    }
+
+    if (isOwnPickerTab(browserApi.runtime, freshTab) || shouldIgnore(freshTab)) {
+      return;
+    }
+
+    const freshKind = classifyTabUrl(getEffectiveTabUrl(freshTab));
+    if (freshTab.active && freshKind === "newtab") {
+      try {
+        await onNewTabDetected(freshTab);
+      } catch {
+        // Prevent unhandled rejection from timer callback
+      }
+    }
   }
 
   /**
@@ -107,7 +98,7 @@ export function createTabWatcher(browserApi, deps = {}) {
    * @returns {Promise<void>}
    */
   async function handleTabCreated(tab) {
-    if (isOwnTab(tab) || shouldIgnore(tab)) {
+    if (isOwnPickerTab(browserApi.runtime, tab) || shouldIgnore(tab)) {
       return;
     }
 
@@ -128,31 +119,9 @@ export function createTabWatcher(browserApi, deps = {}) {
     // urlKind === "pending": wait briefly for Firefox's about:blank -> about:newtab transition.
     // Never trigger while the tab remains about:blank, because external app links, Customize
     // Toolbar, and slow navigations all start (or stay) at about:blank.
-    clearPending(tab.id);
-    const timerId = setTimeout(async () => {
-      if (!pendingTabs.has(tab.id)) {
-        return;
-      }
-      pendingTabs.delete(tab.id);
-
-      let freshTab;
-      try {
-        freshTab = await browserApi.tabs.get(tab.id);
-      } catch {
-        return;
-      }
-
-      if (isOwnTab(freshTab) || shouldIgnore(freshTab)) {
-        return;
-      }
-
-      const freshKind = classifyTabUrl(getEffectiveTabUrl(freshTab));
-      if (freshTab.active && freshKind === "newtab") {
-        await onNewTabDetected(freshTab);
-      }
-    }, pendingTimeoutMs);
-
-    pendingTabs.set(tab.id, { timerId, tab });
+    pendingTabs.set(tab.id, tab, pendingTimeoutMs, (expiredTabId) => {
+      void resolvePendingTab(expiredTabId);
+    });
   }
 
   /**
@@ -169,35 +138,35 @@ export function createTabWatcher(browserApi, deps = {}) {
 
     if (
       isOwnPickerUrl(browserApi.runtime, changeInfo?.url) ||
-      isOwnTab(updatedTab)
+      isOwnPickerTab(browserApi.runtime, updatedTab)
     ) {
-      clearPending(tabId);
+      pendingTabs.delete(tabId);
       return;
     }
 
     const effectiveKind = classifyTabUrl(getEffectiveTabUrl(updatedTab));
     if (effectiveKind === "other") {
-      clearPending(tabId);
+      pendingTabs.delete(tabId);
       return;
     }
 
     if (changeInfo?.url !== undefined) {
       const nextKind = classifyTabUrl(changeInfo.url);
       if (nextKind === "newtab") {
-        clearPending(tabId);
+        pendingTabs.delete(tabId);
         if (!shouldIgnore(updatedTab)) {
           await onNewTabDetected(updatedTab);
         }
         return;
       }
       if (nextKind === "other") {
-        clearPending(tabId);
+        pendingTabs.delete(tabId);
         return;
       }
     }
 
     if (changeInfo?.status === "complete" && effectiveKind === "newtab") {
-      clearPending(tabId);
+      pendingTabs.delete(tabId);
       if (updatedTab?.active && !shouldIgnore(updatedTab)) {
         await onNewTabDetected(updatedTab);
       }
@@ -209,20 +178,15 @@ export function createTabWatcher(browserApi, deps = {}) {
    * @param {number} tabId
    */
   function handleTabRemoved(tabId) {
-    clearPending(tabId);
-    clearIgnored(tabId);
+    pendingTabs.delete(tabId);
+    ignoredTabIds.delete(tabId);
   }
 
   /**
    * Cancel all pending and ignored tab timers.
    */
   function destroy() {
-    for (const tabId of [...pendingTabs.keys()]) {
-      clearPending(tabId);
-    }
-    for (const tabId of [...ignoredTimers.keys()]) {
-      clearIgnored(tabId);
-    }
+    pendingTabs.clear();
     ignoredTabIds.clear();
     expectedOwnTabUntil = 0;
   }

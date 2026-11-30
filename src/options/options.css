@@ -1,27 +1,3 @@
-:root {
-  color-scheme: light dark;
-
-  --surface-row: light-dark(rgba(21, 20, 26, 0.03), rgba(251, 251, 254, 0.04));
-  --surface-row-hover: light-dark(rgba(21, 20, 26, 0.06), rgba(251, 251, 254, 0.08));
-  --surface-control: light-dark(#ffffff, #2b2a33);
-  --surface-control-hover: light-dark(rgba(21, 20, 26, 0.07), rgba(251, 251, 254, 0.12));
-  --border-subtle: light-dark(rgba(21, 20, 26, 0.12), rgba(251, 251, 254, 0.14));
-  --border-control: light-dark(rgba(21, 20, 26, 0.22), rgba(251, 251, 254, 0.24));
-  --text-primary: light-dark(#15141a, #fbfbfe);
-  --text-muted: light-dark(#5b5b66, #b6b6c2);
-  --focus-ring: light-dark(#0060df, #00ddff);
-  --accent: light-dark(#0060df, #00ddff);
-  --toggle-off: light-dark(rgba(21, 20, 26, 0.24), rgba(251, 251, 254, 0.28));
-  --toggle-thumb: light-dark(#ffffff, #15141a);
-  --status-error: light-dark(#c50042, #ff6a85);
-}
-
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-
 html,
 body {
   margin: 0;
@@ -55,7 +31,9 @@ body {
   border: 1px solid var(--border-subtle);
   background-color: var(--surface-row);
   cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
 }
 
 .setting-row:hover {
@@ -122,7 +100,10 @@ body {
   font-weight: 500;
   text-align: center;
   cursor: pointer;
-  transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease,
+    box-shadow 120ms ease;
 }
 
 .shortcut-input::placeholder {
@@ -156,7 +137,9 @@ body {
   font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
 }
 
 .shortcut-button:hover:not(:disabled) {
@@ -184,7 +167,9 @@ body {
   font-weight: 500;
   cursor: pointer;
   flex-shrink: 0;
-  transition: border-color 120ms ease, background-color 120ms ease;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
 }
 
 .select-control:hover:not(:disabled) {

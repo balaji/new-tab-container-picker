@@ -55,10 +55,7 @@ export function createKeyboardHandler({
       return;
     }
 
-    if (
-      event.key === "ArrowUp" ||
-      (event.ctrlKey && event.key.toLowerCase() === "p")
-    ) {
+    if (event.key === "ArrowUp" || (event.ctrlKey && event.key.toLowerCase() === "p")) {
       event.preventDefault();
       if (isSettingsFocused) {
         focusSearchInput();

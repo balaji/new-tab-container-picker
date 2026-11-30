@@ -1,9 +1,9 @@
-import test from "node:test";
 import assert from "node:assert/strict";
+import test from "node:test";
 import {
-  TAB_SESSION_SEEN_KEY,
   createSessionRestoreTracker,
   normalizeSessionUrlKeys,
+  TAB_SESSION_SEEN_KEY,
 } from "../src/background/session-restore-tracker.js";
 
 test("normalizeSessionUrlKeys strips fragments and exposes scheme-agnostic keys for http(s) URLs", () => {

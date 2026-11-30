@@ -1,5 +1,5 @@
-import test from "node:test";
 import assert from "node:assert/strict";
+import test from "node:test";
 import { createSettingsState } from "../src/background/settings-state.js";
 
 function createMockBrowserForSettings(localData = {}) {

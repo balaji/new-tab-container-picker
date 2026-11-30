@@ -1,5 +1,11 @@
+import { createSingleFlightRunner } from "../lib/async.js";
+import {
+  getClosedTabUrl,
+  normalizeSessionUrlKeys,
+  normalizeStoreKey,
+} from "../lib/tab-detection.js";
+import { TtlSet } from "../lib/ttl-store.js";
 import { isOwnPickerUrl } from "./browser-actions.js";
-import { normalizeSessionUrlKeys } from "./session-restore-tracker.js";
 
 export const DEFAULT_MAX_PASSES = 5;
 export const DEFAULT_REPLACED_TAB_TTL_MS = 5000;
@@ -22,7 +28,7 @@ export function isClosedPickerWindow(runtimeApi, closedWindow) {
   }
 
   return closedWindow.tabs.every((tab) =>
-    isOwnPickerUrl(runtimeApi, tab?.url || tab?.pendingUrl)
+    isOwnPickerUrl(runtimeApi, getClosedTabUrl(tab))
   );
 }
 
@@ -42,7 +48,7 @@ export function isClosedPickerTab(runtimeApi, closedTab) {
     return false;
   }
 
-  return isOwnPickerUrl(runtimeApi, closedTab.url || closedTab.pendingUrl);
+  return isOwnPickerUrl(runtimeApi, getClosedTabUrl(closedTab));
 }
 
 function matchesExpectedReplacedTab(closedTab, expected) {
@@ -56,25 +62,22 @@ function matchesExpectedReplacedTab(closedTab, expected) {
     return false;
   }
 
-  const closedKeys = normalizeSessionUrlKeys(
-    closedTab.url || closedTab.pendingUrl
-  );
+  const closedKeys = normalizeSessionUrlKeys(getClosedTabUrl(closedTab));
   if (!closedKeys) {
     return false;
   }
 
   const urlMatches =
-    closedKeys.urlKey === expected.urlKey ||
-    closedKeys.looseKey === expected.looseKey;
+    closedKeys.urlKey === expected.urlKey || closedKeys.looseKey === expected.looseKey;
   if (!urlMatches) {
     return false;
   }
 
+  const closedStoreKey = normalizeStoreKey(closedTab.cookieStoreId);
   if (
     expected.cookieStoreId &&
-    typeof closedTab.cookieStoreId === "string" &&
-    closedTab.cookieStoreId.length > 0 &&
-    closedTab.cookieStoreId !== expected.cookieStoreId
+    closedStoreKey &&
+    closedStoreKey !== expected.cookieStoreId
   ) {
     return false;
   }
@@ -145,27 +148,12 @@ function resolveForgetTarget(browserApi, entry, expectedReplacedTabs) {
  */
 export function createClosedSessionCleaner(browserApi, deps = {}) {
   const maxPasses = deps.maxPasses ?? DEFAULT_MAX_PASSES;
-  const replacedTabTtlMs =
-    deps.replacedTabTtlMs ?? DEFAULT_REPLACED_TAB_TTL_MS;
+  const replacedTabTtlMs = deps.replacedTabTtlMs ?? DEFAULT_REPLACED_TAB_TTL_MS;
   const onSessionForgotten =
-    typeof deps.onSessionForgotten === "function"
-      ? deps.onSessionForgotten
-      : () => {};
+    typeof deps.onSessionForgotten === "function" ? deps.onSessionForgotten : () => {};
   const onRecentSnapshot =
-    typeof deps.onRecentSnapshot === "function"
-      ? deps.onRecentSnapshot
-      : () => {};
-  let activeRun = null;
-  let rerunRequested = false;
-  const expectedReplacedTabs = new Set();
-
-  function clearExpectedReplacedTab(entry) {
-    if (!entry) {
-      return;
-    }
-    clearTimeout(entry.timerId);
-    expectedReplacedTabs.delete(entry);
-  }
+    typeof deps.onRecentSnapshot === "function" ? deps.onRecentSnapshot : () => {};
+  const expectedReplacedTabs = new TtlSet(replacedTabTtlMs);
 
   /**
    * Register a one-shot matcher for a cancelled container-inherited placeholder tab
@@ -180,30 +168,25 @@ export function createClosedSessionCleaner(browserApi, deps = {}) {
     if (!keys) {
       return;
     }
-    const entry = {
-      windowId,
-      urlKey: keys.urlKey,
-      looseKey: keys.looseKey,
-      cookieStoreId:
-        typeof cookieStoreId === "string" && cookieStoreId.length > 0
-          ? cookieStoreId
-          : null,
-      timerId: null,
-    };
-    entry.timerId = setTimeout(() => {
-      expectedReplacedTabs.delete(entry);
-    }, replacedTabTtlMs);
-    expectedReplacedTabs.add(entry);
+    expectedReplacedTabs.add(
+      {
+        windowId,
+        urlKey: keys.urlKey,
+        looseKey: keys.looseKey,
+        cookieStoreId: normalizeStoreKey(cookieStoreId),
+      },
+      replacedTabTtlMs
+    );
   }
 
-  async function runPurgeLoop() {
+  const runPurge = createSingleFlightRunner(async ({ consumeRerun }) => {
     let totalForgotten = 0;
     let passes = 0;
     const failedKeys = new Set();
     let lastRemaining = null;
 
     do {
-      rerunRequested = false;
+      consumeRerun();
       passes += 1;
 
       let recent;
@@ -219,11 +202,7 @@ export function createClosedSessionCleaner(browserApi, deps = {}) {
 
       const remaining = [];
       for (const entry of recent) {
-        const target = resolveForgetTarget(
-          browserApi,
-          entry,
-          expectedReplacedTabs
-        );
+        const target = resolveForgetTarget(browserApi, entry, expectedReplacedTabs);
         if (!target || failedKeys.has(target.key)) {
           remaining.push(entry);
           continue;
@@ -232,7 +211,7 @@ export function createClosedSessionCleaner(browserApi, deps = {}) {
           onSessionForgotten(target.key);
           await target.forget();
           if (target.expectedReplaced) {
-            clearExpectedReplacedTab(target.expectedReplaced);
+            expectedReplacedTabs.delete(target.expectedReplaced);
           }
           totalForgotten += 1;
         } catch {
@@ -241,14 +220,14 @@ export function createClosedSessionCleaner(browserApi, deps = {}) {
         }
       }
       lastRemaining = remaining;
-    } while (rerunRequested && passes < maxPasses);
+    } while (consumeRerun() && passes < maxPasses);
 
     if (lastRemaining !== null) {
       onRecentSnapshot(lastRemaining);
     }
 
     return totalForgotten;
-  }
+  });
 
   /**
    * Sweep recently closed sessions and forget any closed picker windows or tabs.
@@ -259,25 +238,11 @@ export function createClosedSessionCleaner(browserApi, deps = {}) {
     if (typeof browserApi?.sessions?.getRecentlyClosed !== "function") {
       return 0;
     }
-
-    if (activeRun) {
-      rerunRequested = true;
-      return activeRun;
-    }
-
-    activeRun = runPurgeLoop();
-    try {
-      return await activeRun;
-    } finally {
-      activeRun = null;
-      rerunRequested = false;
-    }
+    return runPurge();
   }
 
   function destroy() {
-    for (const entry of [...expectedReplacedTabs]) {
-      clearExpectedReplacedTab(entry);
-    }
+    expectedReplacedTabs.clear();
   }
 
   return {

@@ -1,5 +1,5 @@
-import test from "node:test";
 import assert from "node:assert/strict";
+import test from "node:test";
 import {
   classifyTabUrl,
   getEffectiveTabUrl,
@@ -47,10 +47,7 @@ test("shouldIgnoreCreatedTab enforces all ignore guards", () => {
     ),
     true
   );
-  assert.equal(
-    shouldIgnoreCreatedTab({ ...normalNewTab, id: 99 }, baseContext),
-    true
-  );
+  assert.equal(shouldIgnoreCreatedTab({ ...normalNewTab, id: 99 }, baseContext), true);
 });
 
 test("getEffectiveTabUrl prefers non-empty pendingUrl over about:blank/current url", () => {
@@ -86,7 +83,10 @@ test("parseHttpUrl accepts http(s) URLs and rejects unsafe or invalid schemes", 
     parseHttpUrl("https://example.com/path?a=1#top"),
     "https://example.com/path?a=1#top"
   );
-  assert.equal(parseHttpUrl("http://localhost:8080/test"), "http://localhost:8080/test");
+  assert.equal(
+    parseHttpUrl("http://localhost:8080/test"),
+    "http://localhost:8080/test"
+  );
   assert.equal(parseHttpUrl("javascript:alert(1)"), null);
   assert.equal(parseHttpUrl("data:text/html,hi"), null);
   assert.equal(parseHttpUrl("file:///etc/passwd"), null);
@@ -113,10 +113,7 @@ test("shouldTriggerForWindow requires normal window with >1 tab", () => {
     shouldTriggerForWindow({ type: "normal", tabs: [{ id: 1 }, { id: 2 }] }),
     true
   );
-  assert.equal(
-    shouldTriggerForWindow({ type: "normal", tabs: [{ id: 1 }] }),
-    false
-  );
+  assert.equal(shouldTriggerForWindow({ type: "normal", tabs: [{ id: 1 }] }), false);
   assert.equal(
     shouldTriggerForWindow({ type: "popup", tabs: [{ id: 1 }, { id: 2 }] }),
     false

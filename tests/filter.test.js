@@ -1,5 +1,5 @@
-import test from "node:test";
 import assert from "node:assert/strict";
+import test from "node:test";
 import {
   computeUniqueShortcutChars,
   filterContainers,
@@ -37,10 +37,10 @@ test("filterContainers ranks exact > prefix > substring > fuzzy subsequence", ()
 
   const ranked = filterContainers(candidates, "work").map((c) => c.name);
   assert.deepEqual(ranked, [
-    "Work",           // exact
-    "Workspace",      // prefix
+    "Work", // exact
+    "Workspace", // prefix
     "My Working Setup", // substring
-    "w-o-r-k",        // fuzzy subsequence
+    "w-o-r-k", // fuzzy subsequence
   ]);
 });
 

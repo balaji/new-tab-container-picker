@@ -1,8 +1,7 @@
-import test from "node:test";
 import assert from "node:assert/strict";
+import test from "node:test";
 import {
   CONTAINER_GROUP_ICON_PREFIX,
-  TAB_GROUP_ID_NONE,
   computeDefaultTabInsertIndex,
   computeGroupModifiedState,
   computeNewGroupInsertIndex,
@@ -10,6 +9,7 @@ import {
   isContainerCookieStoreId,
   isContainerGroupTitleMatch,
   orderContainersForWindow,
+  TAB_GROUP_ID_NONE,
 } from "../src/lib/container-grouping.js";
 import { DEFAULT_COOKIE_STORE_ID } from "../src/lib/containers.js";
 import {
@@ -47,7 +47,12 @@ test("computeGroupModifiedState detects foreign tabs, stray container tabs, and 
       cookieStoreId: "firefox-container-2",
       unpinnedTabs: [
         { id: 1, pinned: false, groupId: 10, cookieStoreId: "firefox-container-2" },
-        { id: 2, pinned: false, groupId: TAB_GROUP_ID_NONE, cookieStoreId: DEFAULT_COOKIE_STORE_ID },
+        {
+          id: 2,
+          pinned: false,
+          groupId: TAB_GROUP_ID_NONE,
+          cookieStoreId: DEFAULT_COOKIE_STORE_ID,
+        },
       ],
     }),
     false
@@ -59,7 +64,12 @@ test("computeGroupModifiedState detects foreign tabs, stray container tabs, and 
       groupId: 10,
       cookieStoreId: "firefox-container-2",
       unpinnedTabs: [
-        { id: 0, pinned: true, groupId: TAB_GROUP_ID_NONE, cookieStoreId: "firefox-container-2" },
+        {
+          id: 0,
+          pinned: true,
+          groupId: TAB_GROUP_ID_NONE,
+          cookieStoreId: "firefox-container-2",
+        },
         { id: 1, pinned: false, groupId: 10, cookieStoreId: "firefox-container-2" },
       ],
     }),
@@ -99,7 +109,12 @@ test("computeGroupModifiedState detects foreign tabs, stray container tabs, and 
       cookieStoreId: "firefox-container-2",
       unpinnedTabs: [
         { id: 1, pinned: false, groupId: 10, cookieStoreId: "firefox-container-2" },
-        { id: 2, pinned: false, groupId: TAB_GROUP_ID_NONE, cookieStoreId: "firefox-container-2" },
+        {
+          id: 2,
+          pinned: false,
+          groupId: TAB_GROUP_ID_NONE,
+          cookieStoreId: "firefox-container-2",
+        },
       ],
     }),
     true
@@ -233,7 +248,7 @@ test("orderContainersForWindow supports Firefox container order and oldest-open-
     { id: 10, pinned: false, cookieStoreId: "c2" }, // seq 1 (oldest)
     { id: 11, pinned: false, cookieStoreId: "c1" }, // seq 2
     { id: 12, pinned: false, cookieStoreId: "c2" }, // seq 5
-    { id: 13, pinned: true, cookieStoreId: "c3" },  // pinned (ignored)
+    { id: 13, pinned: true, cookieStoreId: "c3" }, // pinned (ignored)
   ];
   const tabCreationOrder = new Map([
     [10, 1],

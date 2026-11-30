@@ -1,10 +1,10 @@
-import test from "node:test";
 import assert from "node:assert/strict";
+import test from "node:test";
 import {
-  PICKER_HTML_PATH,
   buildPickerTabUrl,
   getPickerUrlPrefix,
   isOwnPickerUrl,
+  PICKER_HTML_PATH,
 } from "../src/background/browser-actions.js";
 
 test("getPickerUrlPrefix, buildPickerTabUrl, and isOwnPickerUrl resolve runtime URLs and target URLs", () => {
@@ -19,10 +19,7 @@ test("getPickerUrlPrefix, buildPickerTabUrl, and isOwnPickerUrl resolve runtime 
     buildPickerTabUrl(runtime),
     "moz-extension://id/src/picker/picker.html?mode=tab"
   );
-  const withTarget = buildPickerTabUrl(
-    runtime,
-    "https://example.com/a?x=1&y=2"
-  );
+  const withTarget = buildPickerTabUrl(runtime, "https://example.com/a?x=1&y=2");
   assert.equal(
     withTarget,
     "moz-extension://id/src/picker/picker.html?mode=tab&url=https%3A%2F%2Fexample.com%2Fa%3Fx%3D1%26y%3D2"
