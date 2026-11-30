@@ -1,9 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  CONTAINER_GROUP_ORDER_FIREFOX,
+  CONTAINER_GROUP_ORDER_OLDEST_TAB,
   DEFAULT_SETTINGS,
   STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH,
+  STORAGE_KEY_CONTAINER_GROUP_ORDER,
   STORAGE_KEY_EXTENSION_ENABLED,
+  STORAGE_KEY_GROUP_BY_CONTAINER,
   STORAGE_KEY_OPEN_ON_EXTERNAL_LINK,
   STORAGE_KEY_OPEN_ON_NEW_TAB,
   loadSettings,
@@ -20,6 +24,8 @@ test("normalizeSettings fills defaults for missing, null, partial, or invalid-ty
     openOnExternalLink: false,
     autoOpenSingleMatch: false,
     extensionEnabled: true,
+    groupTabsByContainer: false,
+    containerGroupOrder: CONTAINER_GROUP_ORDER_FIREFOX,
   });
 
   assert.deepEqual(
@@ -27,6 +33,8 @@ test("normalizeSettings fills defaults for missing, null, partial, or invalid-ty
       [STORAGE_KEY_OPEN_ON_NEW_TAB]: "yes",
       [STORAGE_KEY_OPEN_ON_EXTERNAL_LINK]: "yes",
       [STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH]: 1,
+      [STORAGE_KEY_GROUP_BY_CONTAINER]: "true",
+      [STORAGE_KEY_CONTAINER_GROUP_ORDER]: "bogus-order",
     }),
     DEFAULT_SETTINGS
   );
@@ -36,12 +44,16 @@ test("normalizeSettings fills defaults for missing, null, partial, or invalid-ty
       [STORAGE_KEY_OPEN_ON_NEW_TAB]: true,
       [STORAGE_KEY_OPEN_ON_EXTERNAL_LINK]: true,
       [STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH]: true,
+      [STORAGE_KEY_GROUP_BY_CONTAINER]: true,
+      [STORAGE_KEY_CONTAINER_GROUP_ORDER]: CONTAINER_GROUP_ORDER_OLDEST_TAB,
     }),
     {
       openOnNewTab: true,
       openOnExternalLink: true,
       autoOpenSingleMatch: true,
       extensionEnabled: true,
+      groupTabsByContainer: true,
+      containerGroupOrder: CONTAINER_GROUP_ORDER_OLDEST_TAB,
     }
   );
 });
@@ -57,6 +69,8 @@ test("loadSettings reads storage keys safely and falls back to defaults on error
         [STORAGE_KEY_OPEN_ON_NEW_TAB]: true,
         [STORAGE_KEY_OPEN_ON_EXTERNAL_LINK]: true,
         [STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH]: true,
+        [STORAGE_KEY_GROUP_BY_CONTAINER]: true,
+        [STORAGE_KEY_CONTAINER_GROUP_ORDER]: CONTAINER_GROUP_ORDER_OLDEST_TAB,
       };
     },
   };
@@ -65,12 +79,16 @@ test("loadSettings reads storage keys safely and falls back to defaults on error
     openOnExternalLink: true,
     autoOpenSingleMatch: true,
     extensionEnabled: true,
+    groupTabsByContainer: true,
+    containerGroupOrder: CONTAINER_GROUP_ORDER_OLDEST_TAB,
   });
   assert.deepEqual(requestedKeys, [
     STORAGE_KEY_OPEN_ON_NEW_TAB,
     STORAGE_KEY_OPEN_ON_EXTERNAL_LINK,
     STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH,
     STORAGE_KEY_EXTENSION_ENABLED,
+    STORAGE_KEY_GROUP_BY_CONTAINER,
+    STORAGE_KEY_CONTAINER_GROUP_ORDER,
   ]);
 
   const emptyStorage = {
@@ -107,6 +125,7 @@ test("saveSettings persists valid boolean keys and ignores invalid or unknown en
       unknownKey: true,
       [STORAGE_KEY_OPEN_ON_NEW_TAB]: "true",
       [STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH]: 1,
+      [STORAGE_KEY_CONTAINER_GROUP_ORDER]: "invalid-order",
     }),
     false
   );
@@ -118,6 +137,7 @@ test("saveSettings persists valid boolean keys and ignores invalid or unknown en
       [STORAGE_KEY_OPEN_ON_NEW_TAB]: true,
       [STORAGE_KEY_OPEN_ON_EXTERNAL_LINK]: true,
       [STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH]: true,
+      [STORAGE_KEY_CONTAINER_GROUP_ORDER]: CONTAINER_GROUP_ORDER_OLDEST_TAB,
     }),
     true
   );
@@ -126,6 +146,7 @@ test("saveSettings persists valid boolean keys and ignores invalid or unknown en
       openOnNewTab: true,
       openOnExternalLink: true,
       autoOpenSingleMatch: true,
+      containerGroupOrder: CONTAINER_GROUP_ORDER_OLDEST_TAB,
     },
   ]);
 

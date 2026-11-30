@@ -151,6 +151,7 @@ export function createPickerClient({
    * @returns {Promise<{
    *   containers: Array<object>,
    *   autoOpenSingleMatch: boolean,
+   *   groupTabsByContainer: boolean,
    *   unavailableReason: "private-window" | "containers-disabled" | null,
    *   isPreview: boolean,
    * }>}
@@ -160,6 +161,7 @@ export function createPickerClient({
       return {
         containers: PREVIEW_CONTAINERS.slice(),
         autoOpenSingleMatch: params.get("autoOpen") === "1",
+        groupTabsByContainer: params.get("groupTabs") === "1",
         unavailableReason: null,
         isPreview: true,
       };
@@ -171,6 +173,7 @@ export function createPickerClient({
         return {
           containers: [],
           autoOpenSingleMatch: false,
+          groupTabsByContainer: false,
           unavailableReason: "private-window",
           isPreview: false,
         };
@@ -188,6 +191,7 @@ export function createPickerClient({
       return {
         containers: [],
         autoOpenSingleMatch: Boolean(settings.autoOpenSingleMatch),
+        groupTabsByContainer: Boolean(settings.groupTabsByContainer),
         unavailableReason: "containers-disabled",
         isPreview: false,
       };
@@ -196,6 +200,7 @@ export function createPickerClient({
     return {
       containers,
       autoOpenSingleMatch: Boolean(settings.autoOpenSingleMatch),
+      groupTabsByContainer: Boolean(settings.groupTabsByContainer),
       unavailableReason: null,
       isPreview: false,
     };
@@ -320,6 +325,49 @@ export function createPickerClient({
     }
   }
 
+  /**
+   * Regroup and re-sort container tabs in the current window, then close the popup.
+   * When an external link is pending in-tab, keep the picker open so the link is not lost.
+   */
+  async function regroupCurrentWindow() {
+    if (settled) {
+      return;
+    }
+
+    if (isPreviewMode) {
+      announcer.announceImmediate("Preview: container tabs regrouped");
+      return;
+    }
+
+    let windowId;
+    try {
+      const currentWin = await browserApi?.windows?.getCurrent?.();
+      windowId = currentWin?.id;
+    } catch {
+      // Fallback to active window in background
+    }
+
+    if (typeof browserApi?.runtime?.sendMessage === "function") {
+      try {
+        await browserApi.runtime.sendMessage({
+          type: "regroup-current-window",
+          windowId,
+        });
+      } catch {
+        // Ignore messaging failures
+      }
+    }
+
+    if (isInTabMode && targetUrl) {
+      announcer.announceImmediate("Container tabs regrouped");
+      return;
+    }
+
+    settled = true;
+    announcer.clear();
+    await closeInTabOrWindow(null);
+  }
+
   return {
     isInTabMode,
     isPreviewMode,
@@ -329,5 +377,6 @@ export function createPickerClient({
     pickContainer,
     cancelEscape,
     openSettings,
+    regroupCurrentWindow,
   };
 }

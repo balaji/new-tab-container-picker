@@ -3,8 +3,24 @@ import assert from "node:assert/strict";
 import {
   DEFAULT_COOKIE_STORE_ID,
   getAvailableContainers,
+  mapContainerColorToTabGroupColor,
   sanitizeColorCode,
 } from "../src/lib/containers.js";
+
+test("mapContainerColorToTabGroupColor maps all Firefox container colors to tabGroups colors", () => {
+  assert.equal(mapContainerColorToTabGroupColor("blue"), "blue");
+  assert.equal(mapContainerColorToTabGroupColor("turquoise"), "cyan");
+  assert.equal(mapContainerColorToTabGroupColor("green"), "green");
+  assert.equal(mapContainerColorToTabGroupColor("yellow"), "yellow");
+  assert.equal(mapContainerColorToTabGroupColor("orange"), "orange");
+  assert.equal(mapContainerColorToTabGroupColor("red"), "red");
+  assert.equal(mapContainerColorToTabGroupColor("pink"), "pink");
+  assert.equal(mapContainerColorToTabGroupColor("purple"), "purple");
+  assert.equal(mapContainerColorToTabGroupColor("toolbar"), "grey");
+  assert.equal(mapContainerColorToTabGroupColor("  TURQUOISE "), "cyan");
+  assert.equal(mapContainerColorToTabGroupColor("unknown"), "grey");
+  assert.equal(mapContainerColorToTabGroupColor(null), "grey");
+});
 
 test("sanitizeColorCode keeps valid hex colors and falls back to Firefox palette", () => {
   assert.equal(sanitizeColorCode("#37adff", "blue"), "#37adff");

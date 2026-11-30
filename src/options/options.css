@@ -71,6 +71,20 @@ body {
   background-color: var(--surface-row);
 }
 
+.setting-row--sub {
+  margin-inline-start: 20px;
+  cursor: default;
+  flex-wrap: wrap;
+}
+
+.setting-row--sub:hover {
+  background-color: var(--surface-row);
+}
+
+.setting-row--disabled {
+  opacity: 0.55;
+}
+
 .setting-copy {
   display: flex;
   flex: 1 1 240px;
@@ -159,6 +173,34 @@ body {
   cursor: not-allowed;
 }
 
+.select-control {
+  padding: 6px 10px;
+  border: 1px solid var(--border-control);
+  border-radius: 6px;
+  background-color: var(--surface-control);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.select-control:hover:not(:disabled) {
+  background-color: var(--surface-control-hover);
+}
+
+.select-control:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.select-control:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .toggle-control {
   position: relative;
   display: inline-flex;
@@ -232,6 +274,7 @@ body {
   .setting-row,
   .shortcut-input,
   .shortcut-button,
+  .select-control,
   .toggle-track,
   .toggle-track::after {
     transition: none;
@@ -245,14 +288,16 @@ body {
     color: CanvasText;
   }
 
-  .shortcut-input {
+  .shortcut-input,
+  .select-control {
     border-color: ButtonBorder;
     background-color: Field;
     color: FieldText;
   }
 
   .shortcut-input[data-recording="true"],
-  .shortcut-input:focus-visible {
+  .shortcut-input:focus-visible,
+  .select-control:focus-visible {
     border-color: Highlight;
     outline: 2px solid Highlight;
   }

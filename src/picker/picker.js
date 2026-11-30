@@ -6,6 +6,7 @@ import {
 import {
   STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH,
   STORAGE_KEY_EXTENSION_ENABLED,
+  STORAGE_KEY_GROUP_BY_CONTAINER,
   loadSettings,
   saveSettings,
 } from "../lib/settings.js";
@@ -38,6 +39,7 @@ export async function createPickerController(deps = {}) {
   const announcerEl = doc.getElementById("status-announcer");
   const settingsBtn = doc.getElementById("open-settings");
   const toggleBtn = doc.getElementById("extension-toggle");
+  const regroupBtn = doc.getElementById("regroup-tabs");
   const targetUrlBanner = doc.getElementById("target-url-banner");
   const targetUrlText = doc.getElementById("target-url-text");
   const errorEl = doc.getElementById("picker-error");
@@ -47,6 +49,7 @@ export async function createPickerController(deps = {}) {
   let shortcutChars = new Map();
   let activeIndex = 0;
   let autoOpenSingleMatch = false;
+  let groupTabsByContainer = false;
   let unavailableReason = null;
   let isComposing = false;
   let focusTimerId = null;
@@ -80,6 +83,17 @@ export async function createPickerController(deps = {}) {
     errorEl.hidden = !message;
   }
 
+  function renderRegroupButton() {
+    if (!regroupBtn) {
+      return;
+    }
+    regroupBtn.hidden = !(
+      groupTabsByContainer &&
+      extensionEnabled &&
+      !unavailableReason
+    );
+  }
+
   function renderExtensionToggle() {
     if (!toggleBtn) {
       return;
@@ -88,14 +102,15 @@ export async function createPickerController(deps = {}) {
     toggleBtn.setAttribute?.(
       "title",
       extensionEnabled
-        ? "Pause advanced features (new tabs & external links)"
-        : "Resume advanced features (new tabs & external links)"
+        ? "Pause advanced features (new tabs, external links & container groups)"
+        : "Resume advanced features (new tabs, external links & container groups)"
     );
   }
 
   async function handleToggleClick() {
     extensionEnabled = !extensionEnabled;
     renderExtensionToggle();
+    renderRegroupButton();
     announcer.announceImmediate(
       extensionEnabled
         ? "Advanced features turned on"
@@ -108,6 +123,7 @@ export async function createPickerController(deps = {}) {
     } catch {
       extensionEnabled = !extensionEnabled;
       renderExtensionToggle();
+      renderRegroupButton();
       setErrorMessage("Couldn\u2019t save the advanced features setting. Try again.");
     }
   }
@@ -120,6 +136,12 @@ export async function createPickerController(deps = {}) {
       const next = changes[STORAGE_KEY_EXTENSION_ENABLED]?.newValue;
       extensionEnabled = typeof next === "boolean" ? next : true;
       renderExtensionToggle();
+      renderRegroupButton();
+    }
+    if (STORAGE_KEY_GROUP_BY_CONTAINER in changes) {
+      const next = changes[STORAGE_KEY_GROUP_BY_CONTAINER]?.newValue;
+      groupTabsByContainer = typeof next === "boolean" ? next : false;
+      renderRegroupButton();
     }
     if (STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH in changes) {
       const next = changes[STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH]?.newValue;
@@ -230,6 +252,7 @@ export async function createPickerController(deps = {}) {
     searchInput,
     settingsBtn,
     toggleBtn,
+    regroupBtn,
     focusSearchInput,
     getItemCount: () => filteredContainers.length,
     onMove(delta) {
@@ -253,6 +276,7 @@ export async function createPickerController(deps = {}) {
   searchInput.addEventListener("compositionend", handleCompositionEnd);
   settingsBtn?.addEventListener("click", client.openSettings);
   toggleBtn?.addEventListener("click", handleToggleClick);
+  regroupBtn?.addEventListener("click", client.regroupCurrentWindow);
   browserApi?.storage?.onChanged?.addListener?.(handleStorageChanged);
   doc.addEventListener("keydown", handleKeyDown);
   win.addEventListener("focus", focusSearchInput);
@@ -275,7 +299,8 @@ export async function createPickerController(deps = {}) {
     focusTimerId = null;
     if (
       doc.activeElement !== settingsBtn &&
-      (!toggleBtn || doc.activeElement !== toggleBtn)
+      (!toggleBtn || doc.activeElement !== toggleBtn) &&
+      (!regroupBtn || doc.activeElement !== regroupBtn)
     ) {
       focusSearchInput();
     }
@@ -293,16 +318,21 @@ export async function createPickerController(deps = {}) {
     searchInput.removeEventListener("compositionend", handleCompositionEnd);
     settingsBtn?.removeEventListener("click", client.openSettings);
     toggleBtn?.removeEventListener("click", handleToggleClick);
+    regroupBtn?.removeEventListener("click", client.regroupCurrentWindow);
     browserApi?.storage?.onChanged?.removeListener?.(handleStorageChanged);
     doc.removeEventListener("keydown", handleKeyDown);
     win.removeEventListener("focus", focusSearchInput);
   }
 
-  if (toggleBtn) {
+  if (toggleBtn || regroupBtn) {
     loadSettings(browserApi?.storage?.local).then((settings) => {
       if (!destroyed) {
         extensionEnabled = settings[STORAGE_KEY_EXTENSION_ENABLED] !== false;
+        groupTabsByContainer = Boolean(
+          settings[STORAGE_KEY_GROUP_BY_CONTAINER]
+        );
         renderExtensionToggle();
+        renderRegroupButton();
       }
     });
   }
@@ -321,6 +351,8 @@ export async function createPickerController(deps = {}) {
     shortcutChars = new Map();
     activeIndex = -1;
     autoOpenSingleMatch = false;
+    groupTabsByContainer = Boolean(loaded.groupTabsByContainer);
+    renderRegroupButton();
 
     if (searchInput) {
       searchInput.disabled = true;
@@ -348,6 +380,8 @@ export async function createPickerController(deps = {}) {
     allContainers = loaded.containers;
     shortcutChars = computeUniqueShortcutChars(allContainers);
     autoOpenSingleMatch = loaded.autoOpenSingleMatch;
+    groupTabsByContainer = Boolean(loaded.groupTabsByContainer);
+    renderRegroupButton();
 
     if (!loaded.isPreview && searchInput.value.length > 0) {
       applyFilter();
@@ -370,6 +404,7 @@ export async function createPickerController(deps = {}) {
       filteredContainers,
       activeIndex,
       autoOpenSingleMatch,
+      groupTabsByContainer,
       unavailableReason,
       extensionEnabled,
     }),

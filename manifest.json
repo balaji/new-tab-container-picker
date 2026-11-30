@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "New Tab Container Picker",
-  "version": "1.1.4",
+  "version": "1.1.5",
   "description": "Choose a Firefox Multi-Account Container via a quick searchable popup — triggered by keyboard shortcut, toolbar button, or optionally on every new tab.",
   "icons": {
     "48": "icons/icon.svg",
@@ -19,7 +19,8 @@
   "permissions": [
     "cookies",
     "contextualIdentities",
-    "storage"
+    "storage",
+    "tabGroups"
   ],
   "optional_permissions": [
     "tabs",

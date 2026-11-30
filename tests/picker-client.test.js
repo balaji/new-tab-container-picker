@@ -677,3 +677,72 @@ test("picker client opens settings without closing the in-tab picker while an ex
   assert.deepEqual(removed, []);
   assert.equal(client.isSettled(), false);
 });
+
+test("picker client regroupCurrentWindow sends message and closes popup (or stays open for pending external link)", async () => {
+  const sentMessages = [];
+  let closed = 0;
+  const popupClient = createPickerClient({
+    browserApi: {
+      contextualIdentities: { query: async () => [] },
+      windows: {
+        async getCurrent() {
+          return { id: 15, incognito: false };
+        },
+      },
+      runtime: {
+        async sendMessage(msg) {
+          sentMessages.push(msg);
+          return { ok: true };
+        },
+      },
+    },
+    win: {
+      location: { search: "" },
+      close() {
+        closed += 1;
+      },
+    },
+    announcer: createAnnouncerSpy(),
+  });
+
+  await popupClient.regroupCurrentWindow();
+  assert.deepEqual(sentMessages, [
+    { type: "regroup-current-window", windowId: 15 },
+  ]);
+  assert.equal(closed, 1);
+  assert.equal(popupClient.isSettled(), true);
+
+  // In-tab mode with targetUrl keeps picker open and announces completion
+  const pendingMessages = [];
+  const announcer = createAnnouncerSpy();
+  const pendingClient = createPickerClient({
+    browserApi: {
+      contextualIdentities: { query: async () => [] },
+      windows: {
+        async getCurrent() {
+          return { id: 22, incognito: false };
+        },
+      },
+      runtime: {
+        async sendMessage(msg) {
+          pendingMessages.push(msg);
+          return { ok: true };
+        },
+      },
+    },
+    win: {
+      location: { search: "?mode=tab&url=https%3A%2F%2Fexample.com" },
+      close() {
+        throw new Error("must not close");
+      },
+    },
+    announcer,
+  });
+
+  await pendingClient.regroupCurrentWindow();
+  assert.deepEqual(pendingMessages, [
+    { type: "regroup-current-window", windowId: 22 },
+  ]);
+  assert.equal(pendingClient.isSettled(), false);
+  assert.equal(announcer.calls.at(-1)[1], "Container tabs regrouped");
+});
