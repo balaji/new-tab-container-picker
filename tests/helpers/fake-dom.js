@@ -5,9 +5,20 @@ export class FakeClassList {
   contains(token) {
     return (this.el.className || "").split(/\s+/).includes(token);
   }
+  add(...tokens) {
+    for (const token of tokens) {
+      this.toggle(token, true);
+    }
+  }
+  remove(...tokens) {
+    for (const token of tokens) {
+      this.toggle(token, false);
+    }
+  }
   toggle(token, force) {
     const tokens = new Set((this.el.className || "").split(/\s+/).filter(Boolean));
-    if (force) {
+    const shouldAdd = force === undefined ? !tokens.has(token) : Boolean(force);
+    if (shouldAdd) {
       tokens.add(token);
     } else {
       tokens.delete(token);
@@ -26,6 +37,19 @@ export class FakeStyle {
   getPropertyValue(k) {
     return this.props.get(k) ?? "";
   }
+  removeProperty(k) {
+    const prev = this.props.get(k) ?? "";
+    this.props.delete(k);
+    return prev;
+  }
+}
+
+function detachNode(node) {
+  if (node && typeof node === "object" && node.parentElement) {
+    const idx = node.parentElement.children.indexOf(node);
+    if (idx >= 0) node.parentElement.children.splice(idx, 1);
+    node.parentElement = null;
+  }
 }
 
 export class FakeElement {
@@ -39,7 +63,9 @@ export class FakeElement {
     this.dataset = {};
     this.attributes = new Map();
     this.children = [];
+    this.parentElement = null;
     this.listeners = new Map();
+    this.capturedPointers = new Set();
     this.hidden = false;
     this.disabled = false;
     this.checked = false;
@@ -48,6 +74,12 @@ export class FakeElement {
     this._textContent = "";
     this.focused = false;
     this.scrolledIntoView = 0;
+    this.clientTop = 0;
+    this.scrollTop = 0;
+    this.scrollHeight = 0;
+    this.clientHeight = 0;
+    this._offsetHeight = 42;
+    this._rect = null;
   }
 
   set textContent(val) {
@@ -77,11 +109,88 @@ export class FakeElement {
   }
 
   append(...nodes) {
-    this.children.push(...nodes);
+    for (const node of nodes) {
+      if (node && typeof node === "object") {
+        if (node.parentElement && node.parentElement !== this) detachNode(node);
+        node.parentElement = this;
+      }
+      this.children.push(node);
+    }
   }
 
   replaceChildren(...nodes) {
-    this.children = [...nodes];
+    for (const child of this.children) {
+      if (child && typeof child === "object" && child.parentElement === this) {
+        child.parentElement = null;
+      }
+    }
+    this.children = [];
+    this.append(...nodes);
+  }
+
+  before(node) {
+    const parent = this.parentElement;
+    if (!parent || !node) return;
+    detachNode(node);
+    const targetIdx = parent.children.indexOf(this);
+    node.parentElement = parent;
+    if (targetIdx >= 0) parent.children.splice(targetIdx, 0, node);
+    else parent.children.push(node);
+  }
+
+  moveBefore(node, referenceNode) {
+    if (!node) return;
+    detachNode(node);
+    node.parentElement = this;
+    if (!referenceNode) {
+      this.children.push(node);
+      return;
+    }
+    const refIdx = this.children.indexOf(referenceNode);
+    if (refIdx >= 0) this.children.splice(refIdx, 0, node);
+    else this.children.push(node);
+  }
+
+  setPointerCapture(id) {
+    this.capturedPointers.add(id);
+  }
+  releasePointerCapture(id) {
+    this.capturedPointers.delete(id);
+  }
+  hasPointerCapture(id) {
+    return this.capturedPointers.has(id);
+  }
+
+  closest(selector) {
+    const token = selector.startsWith(".") ? selector.slice(1) : null;
+    for (let cur = this; cur; cur = cur.parentElement) {
+      if (token && cur.classList?.contains(token)) return cur;
+    }
+    return null;
+  }
+
+  get offsetHeight() {
+    return this._offsetHeight;
+  }
+  set offsetHeight(val) {
+    this._offsetHeight = val;
+  }
+
+  get offsetTop() {
+    if (!this.parentElement) return 0;
+    const idx = this.parentElement.children.indexOf(this);
+    let y = 0;
+    for (let i = 0; i < idx; i += 1) {
+      y += (this.parentElement.children[i].offsetHeight ?? 42) + 5;
+    }
+    return y;
+  }
+
+  getBoundingClientRect() {
+    if (this._rect) return this._rect;
+    const top = this.offsetTop;
+    const height = this.offsetHeight;
+    return { left: 8, top, right: 348, bottom: top + height, width: 340, height };
   }
 
   addEventListener(type, fn) {
@@ -204,13 +313,23 @@ export function createPickerFakeDom(search = "") {
       }
       return prevented;
     },
+    dispatchEvent(evt) {
+      for (const fn of [...(docListeners.get(evt.type) ?? [])]) {
+        fn(evt);
+      }
+    },
   };
 
   doc.documentElement = new FakeElement("html", doc);
   const searchInput = new FakeElement("input", doc);
   searchInput.id = "container-search";
+  const listWrapper = new FakeElement("div", doc);
+  listWrapper.className = "list-wrapper";
+  listWrapper.offsetHeight = 360;
+  listWrapper.clientHeight = 360;
   const listEl = new FakeElement("ul", doc);
   listEl.id = "container-list";
+  listWrapper.append(listEl);
   const emptyStateEl = new FakeElement("p", doc);
   emptyStateEl.id = "empty-state";
   emptyStateEl.hidden = true;
@@ -257,7 +376,12 @@ export function createPickerFakeDom(search = "") {
       this.closed = true;
     },
     requestAnimationFrame(cb) {
-      cb();
+      const id = setTimeout(() => cb(Date.now()), 0);
+      id.unref?.();
+      return id;
+    },
+    cancelAnimationFrame(id) {
+      clearTimeout(id);
     },
     addEventListener(type, fn) {
       if (!winListeners.has(type)) winListeners.set(type, []);
@@ -275,6 +399,7 @@ export function createPickerFakeDom(search = "") {
     doc,
     win,
     searchInput,
+    listWrapper,
     listEl,
     emptyStateEl,
     announcerEl,

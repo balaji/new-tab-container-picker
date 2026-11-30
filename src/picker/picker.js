@@ -13,9 +13,11 @@ import {
   saveSettings,
 } from "../lib/settings.js";
 import { createStatusAnnouncer } from "./announcer.js";
+import { createDragReorderController } from "./drag-reorder.js";
 import { createKeyboardHandler } from "./keyboard-handler.js";
 import { createListRenderer } from "./list-renderer.js";
 import { createPickerClient } from "./picker-client.js";
+import { createReorderCoordinator } from "./reorder-coordinator.js";
 
 const FOCUS_FALLBACK_DELAY_MS = 50;
 const DEFAULT_EMPTY_STATE_TEXT = "No matching containers";
@@ -155,6 +157,7 @@ export async function createPickerController(deps = {}) {
         const hasQuery = searchInput.value.trim().length > 0;
         listRenderer.render(filteredContainers, activeIndex, {
           shortcutChars: getActiveShortcutChars(hasQuery),
+          reorderable: reorderCoordinator.canReorder(hasQuery),
         });
       }
     }
@@ -202,6 +205,45 @@ export async function createPickerController(deps = {}) {
     return client.pickContainer(cookieStoreId, chosen?.name);
   }
 
+  function renderCurrentList(preferredCookieStoreId = null) {
+    const query = searchInput?.value ?? "";
+    const hasQuery = query.trim().length > 0;
+    filteredContainers = hasQuery
+      ? filterContainers(allContainers, query)
+      : allContainers.slice();
+    if (filteredContainers.length === 0) {
+      activeIndex = -1;
+    } else if (preferredCookieStoreId) {
+      const idx = filteredContainers.findIndex(
+        (c) => c.cookieStoreId === preferredCookieStoreId
+      );
+      activeIndex =
+        idx >= 0
+          ? idx
+          : Math.min(Math.max(activeIndex, 0), filteredContainers.length - 1);
+    } else {
+      activeIndex = Math.min(Math.max(activeIndex, 0), filteredContainers.length - 1);
+    }
+    listRenderer.render(filteredContainers, activeIndex, {
+      shortcutChars: getActiveShortcutChars(hasQuery),
+      reorderable: reorderCoordinator.canReorder(hasQuery),
+    });
+  }
+
+  const dragReorder = createDragReorderController({
+    doc,
+    win,
+    listEl,
+    scrollEl: listEl?.parentElement ?? null,
+    onCommitReorder: (fromIndex, targetIndex) =>
+      reorderCoordinator.commitReorder(fromIndex, targetIndex),
+    onCancelDrag: (containerName) => {
+      announcer.announceImmediate(
+        containerName ? `Reordering ${containerName} canceled` : "Reordering canceled"
+      );
+    },
+  });
+
   const listRenderer = createListRenderer({
     doc,
     listEl,
@@ -214,18 +256,51 @@ export async function createPickerController(deps = {}) {
       }
     },
     onSelectContainer: pickContainer,
+    onHandlePointerDown: dragReorder.handlePointerDown,
+    isPointerDragging: dragReorder.isDragging,
+    shouldSuppressClick: dragReorder.shouldSuppressClick,
+  });
+
+  const reorderCoordinator = createReorderCoordinator({
+    client,
+    announcer,
+    getState: () => ({
+      allContainers,
+      filteredContainers,
+      activeIndex,
+      unavailableReason,
+      destroyed,
+      hasQuery: (searchInput?.value ?? "").trim().length > 0,
+    }),
+    applyReorderedState: (nextContainers, nextActiveIndex) => {
+      allContainers = nextContainers;
+      shortcutChars = computeUniqueShortcutChars(allContainers);
+      filteredContainers = nextContainers.slice();
+      activeIndex = nextActiveIndex;
+    },
+    onRollback: (restoredContainers, preferredCookieStoreId) => {
+      allContainers = restoredContainers;
+      shortcutChars = computeUniqueShortcutChars(allContainers);
+      renderCurrentList(preferredCookieStoreId);
+    },
+    setErrorMessage,
+    focusSearchInput,
+    animateDomMove: dragReorder.animateMove,
+    syncItemIndices: listRenderer.syncItemIndices,
   });
 
   function applyFilter(event) {
     if (client.isSettled() || unavailableReason) {
       return;
     }
+    dragReorder.cancelActiveDrag({ announce: false });
     const query = searchInput.value;
     const hasQuery = query.trim().length > 0;
     filteredContainers = filterContainers(allContainers, query);
     activeIndex = filteredContainers.length > 0 ? 0 : -1;
     listRenderer.render(filteredContainers, activeIndex, {
       shortcutChars: getActiveShortcutChars(hasQuery),
+      reorderable: reorderCoordinator.canReorder(hasQuery),
     });
 
     const composing = isComposing || Boolean(event?.isComposing);
@@ -264,6 +339,7 @@ export async function createPickerController(deps = {}) {
       activeIndex = getNextIndex(activeIndex, delta, filteredContainers.length);
       listRenderer.updateActiveHighlight(activeIndex, { scroll: true });
     },
+    onReorder: reorderCoordinator.handleKeyboardReorder,
     onJump(edge) {
       activeIndex = edge === "start" ? 0 : filteredContainers.length - 1;
       listRenderer.updateActiveHighlight(activeIndex, { scroll: true });
@@ -273,6 +349,7 @@ export async function createPickerController(deps = {}) {
         pickContainer(filteredContainers[activeIndex].cookieStoreId);
       }
     },
+    onCancelDrag: () => dragReorder.cancelActiveDrag(),
     onCancel: () => client.cancelEscape(),
   });
 
@@ -314,6 +391,7 @@ export async function createPickerController(deps = {}) {
       cancelTimeout(focusTimerId);
       focusTimerId = null;
     }
+    dragReorder.destroy();
     announcer.clear();
     listeners.clear();
   }
@@ -374,6 +452,7 @@ export async function createPickerController(deps = {}) {
       activeIndex = filteredContainers.length > 0 ? 0 : -1;
       listRenderer.render(filteredContainers, activeIndex, {
         shortcutChars: getActiveShortcutChars(false),
+        reorderable: reorderCoordinator.canReorder(false),
       });
     }
 

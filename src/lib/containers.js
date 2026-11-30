@@ -112,3 +112,110 @@ export async function getAvailableContainers(api) {
     containers: [...mapped, defaultContainer],
   };
 }
+
+/**
+ * Compute a non-mutating container reorder within the non-default items.
+ * Keeps Default pinned at the end and returns moved: false for invalid or no-op moves.
+ * @param {Array<object>} containers
+ * @param {number} fromIndex
+ * @param {number} toIndex
+ * @returns {{
+ *   containers: Array<object>,
+ *   moved: boolean,
+ *   fromIndex: number,
+ *   toIndex: number,
+ *   cookieStoreId: string | null,
+ * }}
+ */
+export function reorderContainersList(containers, fromIndex, toIndex) {
+  if (!Array.isArray(containers)) {
+    return {
+      containers: [],
+      moved: false,
+      fromIndex,
+      toIndex,
+      cookieStoreId: null,
+    };
+  }
+
+  if (
+    !Number.isInteger(fromIndex) ||
+    !Number.isInteger(toIndex) ||
+    fromIndex < 0 ||
+    fromIndex >= containers.length ||
+    containers[fromIndex]?.isDefault
+  ) {
+    return {
+      containers: containers.slice(),
+      moved: false,
+      fromIndex,
+      toIndex,
+      cookieStoreId: containers[fromIndex]?.cookieStoreId ?? null,
+    };
+  }
+
+  const reorderableCount = containers.filter((c) => !c?.isDefault).length;
+  const cookieStoreId = containers[fromIndex]?.cookieStoreId ?? null;
+  if (reorderableCount < 2) {
+    return {
+      containers: containers.slice(),
+      moved: false,
+      fromIndex,
+      toIndex: fromIndex,
+      cookieStoreId,
+    };
+  }
+
+  const clampedTo = Math.max(0, Math.min(toIndex, reorderableCount - 1));
+  if (clampedTo === fromIndex) {
+    return {
+      containers: containers.slice(),
+      moved: false,
+      fromIndex,
+      toIndex: clampedTo,
+      cookieStoreId,
+    };
+  }
+
+  const next = containers.slice();
+  const [item] = next.splice(fromIndex, 1);
+  next.splice(clampedTo, 0, item);
+
+  return {
+    containers: next,
+    moved: true,
+    fromIndex,
+    toIndex: clampedTo,
+    cookieStoreId: item?.cookieStoreId ?? null,
+  };
+}
+
+/**
+ * Persist a container's zero-based position via Firefox's contextualIdentities.move API.
+ * @param {{ move?: (cookieStoreIds: string | string[], position: number) => Promise<void> } | undefined} api
+ * @param {string} cookieStoreId
+ * @param {number} targetIndex
+ * @returns {Promise<{ ok: boolean, unsupported?: boolean }>}
+ */
+export async function moveContainerPosition(api, cookieStoreId, targetIndex) {
+  if (!api || typeof api.move !== "function") {
+    return { ok: false, unsupported: true };
+  }
+
+  if (
+    typeof cookieStoreId !== "string" ||
+    cookieStoreId.length === 0 ||
+    cookieStoreId === DEFAULT_COOKIE_STORE_ID ||
+    !Number.isInteger(targetIndex) ||
+    targetIndex < 0
+  ) {
+    return { ok: false };
+  }
+
+  try {
+    await api.move(cookieStoreId, targetIndex);
+    return { ok: true };
+  } catch {
+    return { ok: false };
+  }
+}

@@ -2,15 +2,16 @@ import { DEFAULT_COOKIE_STORE_ID } from "../lib/containers.js";
 
 export const SAFE_ICON_URL_RE = /^resource:\/\/usercontext-content\/[a-z0-9_-]+\.svg$/i;
 
+const SVG_NS = "http://www.w3.org/2000/svg";
+
 function createDefaultIconElement(doc) {
-  const svgNs = "http://www.w3.org/2000/svg";
-  const svg = doc.createElementNS(svgNs, "svg");
+  const svg = doc.createElementNS(SVG_NS, "svg");
   svg.setAttribute("class", "container-icon container-icon--default");
   svg.setAttribute("viewBox", "0 0 16 16");
   svg.setAttribute("fill", "none");
   svg.setAttribute("aria-hidden", "true");
 
-  const rect = doc.createElementNS(svgNs, "rect");
+  const rect = doc.createElementNS(SVG_NS, "rect");
   rect.setAttribute("x", "2.25");
   rect.setAttribute("y", "3");
   rect.setAttribute("width", "11.5");
@@ -19,13 +20,45 @@ function createDefaultIconElement(doc) {
   rect.setAttribute("stroke", "currentColor");
   rect.setAttribute("stroke-width", "1.4");
 
-  const path = doc.createElementNS(svgNs, "path");
+  const path = doc.createElementNS(SVG_NS, "path");
   path.setAttribute("d", "M2.5 6.25H13.5");
   path.setAttribute("stroke", "currentColor");
   path.setAttribute("stroke-width", "1.3");
 
   svg.append(rect, path);
   return svg;
+}
+
+function createDragHandleElement(doc) {
+  const handleEl = doc.createElement("span");
+  handleEl.className = "container-drag-handle";
+  handleEl.setAttribute("aria-hidden", "true");
+  handleEl.setAttribute("title", "Drag to reorder (or Alt+Up / Alt+Down)");
+
+  const svg = doc.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("class", "container-drag-handle-icon");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("fill", "currentColor");
+  svg.setAttribute("aria-hidden", "true");
+
+  const dotPositions = [
+    [5.5, 4],
+    [10.5, 4],
+    [5.5, 8],
+    [10.5, 8],
+    [5.5, 12],
+    [10.5, 12],
+  ];
+  for (const [cx, cy] of dotPositions) {
+    const circle = doc.createElementNS(SVG_NS, "circle");
+    circle.setAttribute("cx", String(cx));
+    circle.setAttribute("cy", String(cy));
+    circle.setAttribute("r", "1.25");
+    svg.append(circle);
+  }
+
+  handleEl.append(svg);
+  return handleEl;
 }
 
 /**
@@ -64,6 +97,9 @@ export function createContainerIconElement(doc, container) {
  *   searchInput: HTMLElement,
  *   onHoverIndex?: (index: number) => void,
  *   onSelectContainer?: (cookieStoreId: string) => void,
+ *   onHandlePointerDown?: (event: PointerEvent, itemEl: HTMLElement, handleEl: HTMLElement) => void,
+ *   isPointerDragging?: () => boolean,
+ *   shouldSuppressClick?: () => boolean,
  * }} deps
  */
 export function createListRenderer({
@@ -73,6 +109,9 @@ export function createListRenderer({
   searchInput,
   onHoverIndex,
   onSelectContainer,
+  onHandlePointerDown,
+  isPointerDragging,
+  shouldSuppressClick,
 }) {
   /**
    * Sync aria-selected across rendered options and aria-activedescendant on the search input.
@@ -102,13 +141,39 @@ export function createListRenderer({
   }
 
   /**
+   * Re-index rendered option IDs after an in-place DOM move and refresh active ARIA highlight.
+   * @param {number} activeIndex
+   * @param {{ scroll?: boolean }} [options]
+   */
+  function syncItemIndices(activeIndex, { scroll = false } = {}) {
+    const items = listEl.querySelectorAll(".container-item");
+    items.forEach((el, idx) => {
+      el.id = `container-option-${idx}`;
+    });
+    updateActiveHighlight(activeIndex, { scroll });
+  }
+
+  /**
    * Render the filtered list of containers and toggle empty state visibility.
    * @param {Array<object>} containers
    * @param {number} activeIndex
-   * @param {{ shortcutChars?: Map<string, string> | null }} [options]
+   * @param {{ shortcutChars?: Map<string, string> | null, reorderable?: boolean }} [options]
    */
-  function render(containers, activeIndex, { shortcutChars = null } = {}) {
+  function render(
+    containers,
+    activeIndex,
+    { shortcutChars = null, reorderable = false } = {}
+  ) {
     const fragment = doc.createDocumentFragment();
+
+    if (reorderable) {
+      listEl.setAttribute(
+        "aria-description",
+        "Use Alt plus Up or Down arrow to reorder containers"
+      );
+    } else {
+      listEl.removeAttribute("aria-description");
+    }
 
     containers.forEach((container, index) => {
       const li = doc.createElement("li");
@@ -116,6 +181,7 @@ export function createListRenderer({
       li.setAttribute("role", "option");
       li.setAttribute("aria-selected", index === activeIndex ? "true" : "false");
       li.dataset.cookieStoreId = container.cookieStoreId;
+      li.dataset.containerName = String(container.name ?? "");
 
       if (container.isDefault) {
         li.className = "container-item container-item--default";
@@ -147,14 +213,37 @@ export function createListRenderer({
         badgeEl.className = "container-badge";
         badgeEl.textContent = DEFAULT_COOKIE_STORE_ID;
         li.append(badgeEl);
+      } else if (reorderable) {
+        const dragHandleEl = createDragHandleElement(doc);
+        dragHandleEl.addEventListener("pointerdown", (event) => {
+          onHandlePointerDown?.(event, li, dragHandleEl);
+        });
+        dragHandleEl.addEventListener("click", (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+        });
+        li.append(dragHandleEl);
       }
 
       li.addEventListener("mouseenter", () => {
-        onHoverIndex?.(index);
+        if (isPointerDragging?.()) {
+          return;
+        }
+        const items = listEl.querySelectorAll(".container-item");
+        const currentIndex = Array.prototype.indexOf.call(items, li);
+        if (currentIndex >= 0) {
+          onHoverIndex?.(currentIndex);
+        }
       });
 
       li.addEventListener("click", (event) => {
         event.preventDefault();
+        if (
+          shouldSuppressClick?.() ||
+          event.target?.closest?.(".container-drag-handle")
+        ) {
+          return;
+        }
         onSelectContainer?.(container.cookieStoreId);
       });
 
@@ -173,5 +262,6 @@ export function createListRenderer({
   return {
     render,
     updateActiveHighlight,
+    syncItemIndices,
   };
 }

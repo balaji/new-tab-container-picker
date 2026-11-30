@@ -39,9 +39,48 @@ export function createTestPickerApi({
   incognito = false,
   autoOpenSingleMatch = false,
   containersMode = "enabled",
+  supportMove = true,
+  failMove = false,
 } = {}) {
+  const mutableIdentities = identities.map((c) => ({ ...c }));
   const createdTabs = [];
+  const moveCalls = [];
   let openOptionsCalls = 0;
+
+  const contextualIdentities = {
+    async query() {
+      if (containersMode === "throw") {
+        throw new Error("Contextual identities disabled");
+      }
+      if (containersMode === "empty") {
+        return [];
+      }
+      return mutableIdentities.map((c) => ({ ...c }));
+    },
+  };
+
+  if (supportMove) {
+    contextualIdentities.move = async (cookieStoreIds, position) => {
+      moveCalls.push({ cookieStoreIds, position });
+      if (failMove) {
+        throw new Error("Move failed");
+      }
+      const ids = Array.isArray(cookieStoreIds) ? cookieStoreIds : [cookieStoreIds];
+      const moved = [];
+      for (const id of ids) {
+        const idx = mutableIdentities.findIndex((c) => c.cookieStoreId === id);
+        if (idx >= 0) {
+          moved.push(...mutableIdentities.splice(idx, 1));
+        }
+      }
+      if (position === -1 || position >= mutableIdentities.length) {
+        mutableIdentities.push(...moved);
+      } else {
+        const clamped = Math.max(0, position);
+        mutableIdentities.splice(clamped, 0, ...moved);
+      }
+    };
+  }
 
   const browserApi = {
     windows: {
@@ -49,17 +88,7 @@ export function createTestPickerApi({
         return { id: 1, incognito };
       },
     },
-    contextualIdentities: {
-      async query() {
-        if (containersMode === "throw") {
-          throw new Error("Contextual identities disabled");
-        }
-        if (containersMode === "empty") {
-          return [];
-        }
-        return identities.map((c) => ({ ...c }));
-      },
-    },
+    contextualIdentities,
     storage: {
       local: {
         async get() {
@@ -83,6 +112,8 @@ export function createTestPickerApi({
   return {
     browserApi,
     createdTabs,
+    moveCalls,
+    getIdentities: () => mutableIdentities.map((c) => ({ ...c })),
     getOpenOptionsCalls: () => openOptionsCalls,
   };
 }

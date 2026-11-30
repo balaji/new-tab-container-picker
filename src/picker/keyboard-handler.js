@@ -9,8 +9,10 @@
  *   focusSearchInput: () => void,
  *   getItemCount: () => number,
  *   onMove?: (delta: number) => void,
+ *   onReorder?: (delta: -1 | 1) => boolean,
  *   onJump?: (edge: "start" | "end") => void,
  *   onConfirm?: () => void,
+ *   onCancelDrag?: () => boolean,
  *   onCancel?: () => void,
  * }} deps
  * @returns {(event: KeyboardEvent) => void}
@@ -24,13 +26,18 @@ export function createKeyboardHandler({
   focusSearchInput,
   getItemCount,
   onMove,
+  onReorder,
   onJump,
   onConfirm,
+  onCancelDrag,
   onCancel,
 }) {
   return function handleKeyDown(event) {
     if (event.key === "Escape") {
       event.preventDefault();
+      if (onCancelDrag?.()) {
+        return;
+      }
       onCancel?.();
       return;
     }
@@ -40,6 +47,18 @@ export function createKeyboardHandler({
       (el) => Boolean(el) && doc.activeElement === el
     );
     if (isSettingsFocused && (event.key === "Enter" || event.key === " ")) {
+      return;
+    }
+
+    if (
+      event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      (event.key === "ArrowDown" || event.key === "ArrowUp")
+    ) {
+      if (onReorder?.(event.key === "ArrowDown" ? 1 : -1)) {
+        event.preventDefault();
+      }
       return;
     }
 

@@ -1,0 +1,429 @@
+import {
+  clearDropMarker,
+  computeAutoScrollVelocity,
+  computeTargetIndex,
+  finishAnimations,
+  moveNodeBefore,
+  updateDropMarker,
+} from "./drag-geometry.js";
+
+const DRAG_ANIMATION_MS = 180;
+const DRAG_EASING = "cubic-bezier(0.2, 0, 0, 1)";
+const MAX_AUTOSCROLL_PX_PER_SEC = 520;
+const CLICK_SUPPRESS_MS = 100;
+
+export { moveNodeBefore };
+
+/**
+ * Manage pointer drag-and-drop reordering, auto-scroll, drop marker placement,
+ * Escape cancellation, and FLIP release/keyboard animations for the container list.
+ * @param {{
+ *   doc: Document,
+ *   win: Window,
+ *   listEl: HTMLElement,
+ *   scrollEl?: HTMLElement | null,
+ *   onCommitReorder?: (fromIndex: number, targetIndex: number) => void,
+ *   onCancelDrag?: (containerName: string) => void,
+ * }} deps
+ */
+export function createDragReorderController({
+  doc,
+  win,
+  listEl,
+  scrollEl = null,
+  onCommitReorder,
+  onCancelDrag,
+}) {
+  let activeDrag = null;
+  let autoScrollRafId = null;
+  let lastScrollFrameTs = 0;
+  let suppressClickTimerId = null;
+  let suppressClick = false;
+  let settlingToken = 0;
+
+  const scheduleTimeout =
+    typeof win?.setTimeout === "function" ? win.setTimeout.bind(win) : setTimeout;
+  const cancelTimeout =
+    typeof win?.clearTimeout === "function" ? win.clearTimeout.bind(win) : clearTimeout;
+
+  function getAllItems() {
+    return listEl ? [...listEl.querySelectorAll(".container-item")] : [];
+  }
+
+  function getReorderableItems() {
+    return getAllItems().filter(
+      (el) => !el.classList?.contains("container-item--default")
+    );
+  }
+
+  function getDefaultItem() {
+    return (
+      getAllItems().find((el) => el.classList?.contains("container-item--default")) ??
+      null
+    );
+  }
+
+  function prefersReducedMotion() {
+    return Boolean(win?.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+  }
+
+  function clearSuppressClickTimer() {
+    if (suppressClickTimerId !== null) {
+      cancelTimeout(suppressClickTimerId);
+      suppressClickTimerId = null;
+    }
+    suppressClick = false;
+  }
+
+  function armSuppressClick() {
+    clearSuppressClickTimer();
+    suppressClick = true;
+    suppressClickTimerId = scheduleTimeout(() => {
+      suppressClickTimerId = null;
+      suppressClick = false;
+    }, CLICK_SUPPRESS_MS);
+  }
+
+  function stopAutoScroll() {
+    if (autoScrollRafId !== null && typeof win?.cancelAnimationFrame === "function") {
+      win.cancelAnimationFrame(autoScrollRafId);
+    }
+    autoScrollRafId = null;
+    lastScrollFrameTs = 0;
+  }
+
+  function detachDragListeners(handleEl) {
+    doc?.removeEventListener?.("pointermove", handlePointerMove);
+    doc?.removeEventListener?.("pointerup", handlePointerUp);
+    doc?.removeEventListener?.("pointercancel", handlePointerCancel);
+    handleEl?.removeEventListener?.("lostpointercapture", handleLostPointerCapture);
+  }
+
+  function applyPointerMove(clientY) {
+    if (!activeDrag) {
+      return;
+    }
+    const scrollOffset = (scrollEl?.scrollTop ?? 0) - activeDrag.startScrollTop;
+    const deltaY = clientY - activeDrag.startClientY + scrollOffset;
+    if (Math.abs(deltaY) > 1) {
+      activeDrag.pointerMoved = true;
+    }
+    activeDrag.itemEl.style?.setProperty?.("translate", `0px ${deltaY}px`);
+
+    const reorderableItems = getReorderableItems();
+    const otherItems = reorderableItems.filter(
+      (_, idx) => idx !== activeDrag.fromIndex
+    );
+    const nextTarget = computeTargetIndex(
+      listEl,
+      clientY,
+      reorderableItems,
+      activeDrag.fromIndex
+    );
+    activeDrag.targetIndex = nextTarget;
+    updateDropMarker({
+      listEl,
+      scrollEl,
+      otherItems,
+      defaultItem: getDefaultItem(),
+      fromIndex: activeDrag.fromIndex,
+      targetIndex: nextTarget,
+    });
+  }
+
+  function stepAutoScroll(ts) {
+    if (!activeDrag || !scrollEl) {
+      stopAutoScroll();
+      return;
+    }
+
+    const dt =
+      lastScrollFrameTs > 0 ? Math.min((ts - lastScrollFrameTs) / 1000, 0.05) : 0;
+    const velocity = computeAutoScrollVelocity(
+      scrollEl,
+      activeDrag.lastClientY,
+      activeDrag.itemEl.offsetHeight,
+      MAX_AUTOSCROLL_PX_PER_SEC
+    );
+    if (velocity !== 0 && dt > 0) {
+      const prevScrollTop = scrollEl.scrollTop;
+      const maxScroll = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight);
+      scrollEl.scrollTop = Math.max(
+        0,
+        Math.min(maxScroll, prevScrollTop + velocity * dt)
+      );
+      if (scrollEl.scrollTop !== prevScrollTop) {
+        applyPointerMove(activeDrag.lastClientY);
+      }
+    }
+
+    lastScrollFrameTs = ts;
+    if (activeDrag && typeof win?.requestAnimationFrame === "function") {
+      autoScrollRafId = win.requestAnimationFrame(stepAutoScroll);
+    }
+  }
+
+  function flipAnimateElement(el, fromRect, { isDraggedItem = false } = {}) {
+    if (
+      !el ||
+      !fromRect ||
+      prefersReducedMotion() ||
+      typeof el.animate !== "function"
+    ) {
+      return;
+    }
+    finishAnimations(el);
+    const afterRect = el.getBoundingClientRect?.();
+    if (!afterRect) {
+      return;
+    }
+    const dx = fromRect.left - afterRect.left;
+    const dy = fromRect.top - afterRect.top;
+    if (Math.abs(dx) <= 0.5 && Math.abs(dy) <= 0.5) {
+      return;
+    }
+
+    let token = 0;
+    if (isDraggedItem) {
+      el.classList?.toggle("container-item--settling", true);
+      token = ++settlingToken;
+    }
+
+    const anim = el.animate(
+      [{ translate: `${dx}px ${dy}px` }, { translate: "0px 0px" }],
+      { duration: DRAG_ANIMATION_MS, easing: DRAG_EASING }
+    );
+
+    if (isDraggedItem) {
+      const clearSettling = () => {
+        if (token === settlingToken && activeDrag?.itemEl !== el) {
+          el.classList?.toggle("container-item--settling", false);
+        }
+      };
+      if (anim?.finished && typeof anim.finished.then === "function") {
+        anim.finished.then(clearSettling, clearSettling);
+      } else if (anim && "onfinish" in anim) {
+        anim.onfinish = clearSettling;
+      } else {
+        clearSettling();
+      }
+    }
+  }
+
+  function cleanupActiveDragState() {
+    if (!activeDrag) {
+      return null;
+    }
+    const drag = activeDrag;
+    activeDrag = null;
+    stopAutoScroll();
+    detachDragListeners(drag.handleEl);
+
+    try {
+      if (drag.handleEl?.hasPointerCapture?.(drag.pointerId)) {
+        drag.handleEl.releasePointerCapture?.(drag.pointerId);
+      }
+    } catch {
+      // Ignore releasePointerCapture failures on synthetic/detached nodes
+    }
+
+    doc?.documentElement?.classList?.toggle("is-dragging-container", false);
+    drag.itemEl.classList?.toggle("container-item--dragging", false);
+    clearDropMarker(listEl);
+    return drag;
+  }
+
+  function handlePointerMove(event) {
+    if (!activeDrag || (event.pointerId ?? 0) !== activeDrag.pointerId) {
+      return;
+    }
+    activeDrag.lastClientY = event.clientY ?? activeDrag.lastClientY;
+    applyPointerMove(activeDrag.lastClientY);
+  }
+
+  function handlePointerUp(event) {
+    if (!activeDrag || (event.pointerId ?? 0) !== activeDrag.pointerId) {
+      return;
+    }
+    const beforeRect = activeDrag.itemEl.getBoundingClientRect?.() ?? null;
+    const drag = cleanupActiveDragState();
+    armSuppressClick();
+
+    if (drag.targetIndex !== drag.fromIndex) {
+      animateMove(drag.fromIndex, drag.targetIndex, { draggedBeforeRect: beforeRect });
+      onCommitReorder?.(drag.fromIndex, drag.targetIndex);
+      return;
+    }
+
+    drag.itemEl.style?.removeProperty?.("translate");
+    if (drag.pointerMoved) {
+      flipAnimateElement(drag.itemEl, beforeRect, { isDraggedItem: true });
+    }
+  }
+
+  function handlePointerCancel(event) {
+    if (!activeDrag || (event.pointerId ?? 0) !== activeDrag.pointerId) {
+      return;
+    }
+    cancelActiveDrag({ announce: true });
+  }
+
+  function handleLostPointerCapture(event) {
+    if (!activeDrag || (event.pointerId ?? 0) !== activeDrag.pointerId) {
+      return;
+    }
+    cancelActiveDrag({ announce: false });
+  }
+
+  /**
+   * Begin a pointer drag when the primary pointer presses a container's grab handle.
+   * @param {PointerEvent} event
+   * @param {HTMLElement} itemEl
+   * @param {HTMLElement} handleEl
+   */
+  function handlePointerDown(event, itemEl, handleEl) {
+    if (typeof event?.button === "number" && event.button !== 0) {
+      return;
+    }
+    if (activeDrag !== null || !itemEl || !handleEl) {
+      return;
+    }
+
+    const reorderableItems = getReorderableItems();
+    const fromIndex = reorderableItems.indexOf(itemEl);
+    if (fromIndex < 0 || reorderableItems.length < 2) {
+      return;
+    }
+
+    event.preventDefault?.();
+    event.stopPropagation?.();
+
+    const pointerId = event.pointerId ?? 0;
+    try {
+      handleEl.setPointerCapture?.(pointerId);
+    } catch {
+      // Ignore setPointerCapture failures in non-browser test DOMs
+    }
+
+    finishAnimations(itemEl);
+    itemEl.classList?.toggle("container-item--settling", false);
+    settlingToken += 1;
+
+    activeDrag = {
+      pointerId,
+      itemEl,
+      handleEl,
+      cookieStoreId: itemEl.dataset?.cookieStoreId ?? "",
+      containerName: itemEl.dataset?.containerName ?? "",
+      fromIndex,
+      targetIndex: fromIndex,
+      startClientY: event.clientY ?? 0,
+      lastClientY: event.clientY ?? 0,
+      startScrollTop: scrollEl?.scrollTop ?? 0,
+      pointerMoved: false,
+    };
+
+    doc?.documentElement?.classList?.toggle("is-dragging-container", true);
+    itemEl.classList?.toggle("container-item--dragging", true);
+
+    doc?.addEventListener?.("pointermove", handlePointerMove);
+    doc?.addEventListener?.("pointerup", handlePointerUp);
+    doc?.addEventListener?.("pointercancel", handlePointerCancel);
+    handleEl.addEventListener?.("lostpointercapture", handleLostPointerCapture);
+
+    if (scrollEl && typeof win?.requestAnimationFrame === "function") {
+      lastScrollFrameTs = 0;
+      autoScrollRafId = win.requestAnimationFrame(stepAutoScroll);
+    }
+  }
+
+  /**
+   * Move a non-default container row in the DOM and FLIP-animate affected rows.
+   * @param {number} fromIndex
+   * @param {number} targetIndex
+   * @param {{ draggedBeforeRect?: DOMRect | null }} [options]
+   * @returns {boolean}
+   */
+  function animateMove(fromIndex, targetIndex, { draggedBeforeRect = null } = {}) {
+    const reorderableItems = getReorderableItems();
+    if (
+      fromIndex < 0 ||
+      fromIndex >= reorderableItems.length ||
+      targetIndex < 0 ||
+      targetIndex >= reorderableItems.length ||
+      fromIndex === targetIndex
+    ) {
+      return false;
+    }
+
+    const itemEl = reorderableItems[fromIndex];
+    const otherItems = reorderableItems.filter((_, idx) => idx !== fromIndex);
+    const referenceNode =
+      targetIndex < otherItems.length ? otherItems[targetIndex] : getDefaultItem();
+
+    const reducedMotion = prefersReducedMotion();
+    const beforeRects = new Map();
+    if (!reducedMotion) {
+      for (const el of reorderableItems) {
+        if (el === itemEl && draggedBeforeRect) {
+          beforeRects.set(el, draggedBeforeRect);
+        } else {
+          finishAnimations(el);
+          const rect = el.getBoundingClientRect?.();
+          if (rect) {
+            beforeRects.set(el, rect);
+          }
+        }
+      }
+    }
+
+    itemEl.style?.removeProperty?.("translate");
+    moveNodeBefore(listEl, itemEl, referenceNode);
+    itemEl.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+
+    if (!reducedMotion) {
+      for (const el of reorderableItems) {
+        flipAnimateElement(el, beforeRects.get(el), { isDraggedItem: el === itemEl });
+      }
+    }
+
+    return true;
+  }
+
+  /**
+   * Cancel an active drag without altering DOM order and animate the row back to its slot.
+   * @param {{ announce?: boolean }} [options]
+   * @returns {boolean}
+   */
+  function cancelActiveDrag({ announce = true } = {}) {
+    if (!activeDrag) {
+      return false;
+    }
+    const beforeRect = activeDrag.itemEl.getBoundingClientRect?.() ?? null;
+    const drag = cleanupActiveDragState();
+    drag.itemEl.style?.removeProperty?.("translate");
+    drag.itemEl.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    if (drag.pointerMoved) {
+      flipAnimateElement(drag.itemEl, beforeRect, { isDraggedItem: true });
+    }
+    if (announce) {
+      onCancelDrag?.(drag.containerName);
+    }
+    return true;
+  }
+
+  function destroy() {
+    cancelActiveDrag({ announce: false });
+    clearSuppressClickTimer();
+    clearDropMarker(listEl);
+  }
+
+  return {
+    handlePointerDown,
+    animateMove,
+    cancelActiveDrag,
+    isDragging: () => activeDrag !== null,
+    shouldSuppressClick: () => suppressClick,
+    destroy,
+  };
+}

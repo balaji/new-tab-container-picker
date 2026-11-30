@@ -1,4 +1,8 @@
-import { DEFAULT_COOKIE_STORE_ID, getAvailableContainers } from "../lib/containers.js";
+import {
+  DEFAULT_COOKIE_STORE_ID,
+  getAvailableContainers,
+  moveContainerPosition,
+} from "../lib/containers.js";
 import { loadSettings } from "../lib/settings.js";
 import { parseHttpUrl } from "../lib/tab-detection.js";
 import { PREVIEW_CONTAINERS } from "./preview-data.js";
@@ -31,8 +35,11 @@ export function createPickerClient({
   const targetUrl = parseHttpUrl(params.get("url"));
   const isPreviewMode =
     !browserApi?.contextualIdentities && params.get("preview") === "1";
+  const canReorder =
+    isPreviewMode || typeof browserApi?.contextualIdentities?.move === "function";
 
   let settled = false;
+  let reorderQueue = Promise.resolve();
 
   /**
    * Re-enable the picker after a failed tab creation and surface the error.
@@ -366,9 +373,48 @@ export function createPickerClient({
     await closeInTabOrWindow(null);
   }
 
+  /**
+   * Persist a container reorder sequentially via Firefox's contextualIdentities.move API.
+   * @param {string} cookieStoreId
+   * @param {number} targetIndex
+   * @returns {Promise<{ ok: boolean, unsupported?: boolean }>}
+   */
+  function reorderContainer(cookieStoreId, targetIndex) {
+    if (isPreviewMode) {
+      return Promise.resolve({ ok: true });
+    }
+    const run = reorderQueue.then(() =>
+      moveContainerPosition(
+        browserApi?.contextualIdentities,
+        cookieStoreId,
+        targetIndex
+      )
+    );
+    reorderQueue = run.then(
+      () => {},
+      () => {}
+    );
+    return run;
+  }
+
+  /**
+   * Re-query the current container list from Firefox (or preview fixtures) for rollback.
+   * @returns {Promise<Array<object> | null>}
+   */
+  async function reloadContainers() {
+    if (isPreviewMode) {
+      return PREVIEW_CONTAINERS.slice();
+    }
+    const { enabled, containers } = await getAvailableContainers(
+      browserApi?.contextualIdentities
+    );
+    return enabled ? containers : null;
+  }
+
   return {
     isInTabMode,
     isPreviewMode,
+    canReorder,
     targetUrl,
     isSettled: () => settled,
     loadState,
@@ -376,5 +422,7 @@ export function createPickerClient({
     cancelEscape,
     openSettings,
     regroupCurrentWindow,
+    reorderContainer,
+    reloadContainers,
   };
 }

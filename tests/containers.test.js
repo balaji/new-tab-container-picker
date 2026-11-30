@@ -4,6 +4,8 @@ import {
   DEFAULT_COOKIE_STORE_ID,
   getAvailableContainers,
   mapContainerColorToTabGroupColor,
+  moveContainerPosition,
+  reorderContainersList,
   sanitizeColorCode,
 } from "../src/lib/containers.js";
 
@@ -120,4 +122,71 @@ test("getAvailableContainers appends transparent Default after Firefox container
     iconUrl: null,
     isDefault: true,
   });
+});
+
+test("reorderContainersList reorders non-default containers without mutating input and keeps Default pinned", () => {
+  const original = [
+    { cookieStoreId: "c1", name: "Personal", isDefault: false },
+    { cookieStoreId: "c2", name: "Play", isDefault: false },
+    { cookieStoreId: "c3", name: "Work", isDefault: false },
+    { cookieStoreId: DEFAULT_COOKIE_STORE_ID, name: "Default", isDefault: true },
+  ];
+
+  const down = reorderContainersList(original, 0, 2);
+  assert.equal(down.moved, true);
+  assert.equal(down.cookieStoreId, "c1");
+  assert.equal(down.toIndex, 2);
+  assert.deepEqual(
+    down.containers.map((c) => c.cookieStoreId),
+    ["c2", "c3", "c1", DEFAULT_COOKIE_STORE_ID]
+  );
+  assert.deepEqual(
+    original.map((c) => c.cookieStoreId),
+    ["c1", "c2", "c3", DEFAULT_COOKIE_STORE_ID]
+  );
+
+  // Clamps target past Default back to last non-default slot
+  const clamped = reorderContainersList(original, 0, 99);
+  assert.equal(clamped.moved, true);
+  assert.equal(clamped.toIndex, 2);
+  assert.deepEqual(
+    clamped.containers.map((c) => c.cookieStoreId),
+    ["c2", "c3", "c1", DEFAULT_COOKIE_STORE_ID]
+  );
+
+  // Rejects moving Default, no-op moves, and <2 non-default containers
+  assert.equal(reorderContainersList(original, 3, 0).moved, false);
+  assert.equal(reorderContainersList(original, 1, 1).moved, false);
+  assert.equal(reorderContainersList([original[0], original[3]], 0, 1).moved, false);
+  assert.equal(reorderContainersList(null, 0, 1).moved, false);
+});
+
+test("moveContainerPosition validates arguments, handles unsupported APIs, and wraps move errors", async () => {
+  assert.deepEqual(await moveContainerPosition(undefined, "c1", 0), {
+    ok: false,
+    unsupported: true,
+  });
+  assert.deepEqual(
+    await moveContainerPosition({ move: async () => {} }, DEFAULT_COOKIE_STORE_ID, 0),
+    { ok: false }
+  );
+  assert.deepEqual(await moveContainerPosition({ move: async () => {} }, "c1", -1), {
+    ok: false,
+  });
+
+  const calls = [];
+  const okApi = {
+    async move(id, pos) {
+      calls.push([id, pos]);
+    },
+  };
+  assert.deepEqual(await moveContainerPosition(okApi, "c1", 2), { ok: true });
+  assert.deepEqual(calls, [["c1", 2]]);
+
+  const failApi = {
+    async move() {
+      throw new Error("boom");
+    },
+  };
+  assert.deepEqual(await moveContainerPosition(failApi, "c1", 1), { ok: false });
 });
