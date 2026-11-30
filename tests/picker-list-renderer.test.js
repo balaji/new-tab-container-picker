@@ -1,5 +1,5 @@
-import test from "node:test";
 import assert from "node:assert/strict";
+import test from "node:test";
 import {
   createContainerIconElement,
   createListRenderer,
@@ -39,9 +39,7 @@ function createMinimalDom() {
       if (this.children.length === 0) return this._textContent;
       return (
         this._textContent +
-        this.children
-          .map((c) => (typeof c === "string" ? c : c.textContent))
-          .join("")
+        this.children.map((c) => (typeof c === "string" ? c : c.textContent)).join("")
       );
     }
     setAttribute(k, v) {
@@ -109,7 +107,10 @@ test("createContainerIconElement creates default SVG, safe masked icon, and dot 
 
   const defaultIcon = createContainerIconElement(doc, { isDefault: true });
   assert.equal(defaultIcon.tagName, "svg");
-  assert.equal(defaultIcon.getAttribute("class"), "container-icon container-icon--default");
+  assert.equal(
+    defaultIcon.getAttribute("class"),
+    "container-icon container-icon--default"
+  );
   assert.equal(defaultIcon.children.length, 2);
 
   const safeIcon = createContainerIconElement(doc, {
@@ -160,7 +161,10 @@ test("createListRenderer renders rows, updates ARIA highlight/scroll, toggles em
   assert.equal(listEl.children.length, 2);
   assert.equal(listEl.children[0].className, "container-item container-item--default");
   assert.equal(listEl.children[0].children.at(-1).textContent, "firefox-default");
-  assert.equal(listEl.children[1].style.getPropertyValue("--container-color"), "#ff9f00");
+  assert.equal(
+    listEl.children[1].style.getPropertyValue("--container-color"),
+    "#ff9f00"
+  );
   assert.equal(searchInput.getAttribute("aria-activedescendant"), "container-option-0");
 
   renderer.updateActiveHighlight(1, { scroll: true });

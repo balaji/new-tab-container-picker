@@ -1,7 +1,4 @@
-import {
-  DEFAULT_COOKIE_STORE_ID,
-  getAvailableContainers,
-} from "../lib/containers.js";
+import { DEFAULT_COOKIE_STORE_ID, getAvailableContainers } from "../lib/containers.js";
 import { loadSettings } from "../lib/settings.js";
 import { parseHttpUrl } from "../lib/tab-detection.js";
 import { PREVIEW_CONTAINERS } from "./preview-data.js";
@@ -124,11 +121,7 @@ export function createPickerClient({
       currentTab.cookieStoreId === DEFAULT_COOKIE_STORE_ID;
     const targetIsDefault =
       !props.cookieStoreId || props.cookieStoreId === DEFAULT_COOKIE_STORE_ID;
-    if (
-      targetIsDefault &&
-      currentIsDefault &&
-      typeof currentTab?.id === "number"
-    ) {
+    if (targetIsDefault && currentIsDefault && typeof currentTab?.id === "number") {
       props.openerTabId = currentTab.id;
     }
 

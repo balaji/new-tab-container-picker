@@ -1,5 +1,5 @@
-import test from "node:test";
 import assert from "node:assert/strict";
+import test from "node:test";
 import { TtlMap, TtlSet } from "../src/lib/ttl-store.js";
 
 test("TtlMap expires entries, resets timer on overwrite, and cancels timers on delete/clear", async () => {

@@ -68,8 +68,7 @@ function matchesExpectedReplacedTab(closedTab, expected) {
   }
 
   const urlMatches =
-    closedKeys.urlKey === expected.urlKey ||
-    closedKeys.looseKey === expected.looseKey;
+    closedKeys.urlKey === expected.urlKey || closedKeys.looseKey === expected.looseKey;
   if (!urlMatches) {
     return false;
   }
@@ -149,16 +148,11 @@ function resolveForgetTarget(browserApi, entry, expectedReplacedTabs) {
  */
 export function createClosedSessionCleaner(browserApi, deps = {}) {
   const maxPasses = deps.maxPasses ?? DEFAULT_MAX_PASSES;
-  const replacedTabTtlMs =
-    deps.replacedTabTtlMs ?? DEFAULT_REPLACED_TAB_TTL_MS;
+  const replacedTabTtlMs = deps.replacedTabTtlMs ?? DEFAULT_REPLACED_TAB_TTL_MS;
   const onSessionForgotten =
-    typeof deps.onSessionForgotten === "function"
-      ? deps.onSessionForgotten
-      : () => {};
+    typeof deps.onSessionForgotten === "function" ? deps.onSessionForgotten : () => {};
   const onRecentSnapshot =
-    typeof deps.onRecentSnapshot === "function"
-      ? deps.onRecentSnapshot
-      : () => {};
+    typeof deps.onRecentSnapshot === "function" ? deps.onRecentSnapshot : () => {};
   const expectedReplacedTabs = new TtlSet(replacedTabTtlMs);
 
   /**
@@ -208,11 +202,7 @@ export function createClosedSessionCleaner(browserApi, deps = {}) {
 
       const remaining = [];
       for (const entry of recent) {
-        const target = resolveForgetTarget(
-          browserApi,
-          entry,
-          expectedReplacedTabs
-        );
+        const target = resolveForgetTarget(browserApi, entry, expectedReplacedTabs);
         if (!target || failedKeys.has(target.key)) {
           remaining.push(entry);
           continue;

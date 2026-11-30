@@ -1,11 +1,3 @@
-import { createListenerRegistry, createOnceLatch } from "./lib/async.js";
-import {
-  STORAGE_KEY_CONTAINER_GROUP_ORDER,
-  STORAGE_KEY_EXTENSION_ENABLED,
-  STORAGE_KEY_GROUP_BY_CONTAINER,
-  STORAGE_KEY_OPEN_ON_EXTERNAL_LINK,
-} from "./lib/settings.js";
-import { classifyTabUrl, getEffectiveTabUrl } from "./lib/tab-detection.js";
 import { isOwnPickerUrl } from "./background/browser-actions.js";
 import { createClosedSessionCleaner } from "./background/closed-session-cleaner.js";
 import { createContainerGrouper } from "./background/container-grouper.js";
@@ -16,6 +8,14 @@ import { createPickerLauncher } from "./background/picker-launcher.js";
 import { createSessionRestoreTracker } from "./background/session-restore-tracker.js";
 import { createSettingsState } from "./background/settings-state.js";
 import { createTabWatcher } from "./background/tab-watcher.js";
+import { createListenerRegistry, createOnceLatch } from "./lib/async.js";
+import {
+  STORAGE_KEY_CONTAINER_GROUP_ORDER,
+  STORAGE_KEY_EXTENSION_ENABLED,
+  STORAGE_KEY_GROUP_BY_CONTAINER,
+  STORAGE_KEY_OPEN_ON_EXTERNAL_LINK,
+} from "./lib/settings.js";
+import { classifyTabUrl, getEffectiveTabUrl } from "./lib/tab-detection.js";
 
 /**
  * Create and wire the background controller for optional Cmd+T in-tab interception,
@@ -31,15 +31,13 @@ import { createTabWatcher } from "./background/tab-watcher.js";
 export function createBackgroundController(browserApi, options = {}) {
   let sessionsListenerAttached = false;
   const listeners = createListenerRegistry();
-  const debugLog =
-    typeof options.debugLog === "function" ? options.debugLog : () => {};
+  const debugLog = typeof options.debugLog === "function" ? options.debugLog : () => {};
 
   const settingsState = createSettingsState(browserApi);
   const sessionRestoreTracker = createSessionRestoreTracker(browserApi);
   const closedSessionCleaner = createClosedSessionCleaner(browserApi, {
     onSessionForgotten: (key) => sessionRestoreTracker.markSessionForgotten(key),
-    onRecentSnapshot: (remaining) =>
-      sessionRestoreTracker.updateSnapshot(remaining),
+    onRecentSnapshot: (remaining) => sessionRestoreTracker.updateSnapshot(remaining),
   });
 
   const tabWatcher = createTabWatcher(browserApi, {
@@ -65,8 +63,7 @@ export function createBackgroundController(browserApi, options = {}) {
     isTabIgnored: (tabId) => tabWatcher.isTabIgnored(tabId),
     isRestoredTab: (details) => sessionRestoreTracker.isRestoredTab(details),
     onTabSettled: (tabId) => sessionRestoreTracker.markTabSeen(tabId),
-    onExternalLinkDetected: (details) =>
-      pickerLauncher.openExternalLinkPicker(details),
+    onExternalLinkDetected: (details) => pickerLauncher.openExternalLinkPicker(details),
     debugLog,
     candidateTtlMs: options.candidateTtlMs,
     coldCreateGraceMs: options.coldCreateGraceMs,
@@ -176,53 +173,37 @@ export function createBackgroundController(browserApi, options = {}) {
       }
     });
 
-    listeners.addEvent(
-      browserApi.tabs?.onUpdated,
-      (tabId, changeInfo, updatedTab) => {
-        externalLinkWatcher.handleTabUpdated(tabId, changeInfo, updatedTab);
-        const watcherPromise = tabWatcher.handleTabUpdated(
-          tabId,
-          changeInfo,
-          updatedTab
-        );
-        if (settingsState.isGroupByContainerEnabled()) {
-          return Promise.all([
-            watcherPromise,
-            containerGrouper.handleTabUpdated(tabId, changeInfo, updatedTab),
-          ]);
-        }
-        return watcherPromise;
+    listeners.addEvent(browserApi.tabs?.onUpdated, (tabId, changeInfo, updatedTab) => {
+      externalLinkWatcher.handleTabUpdated(tabId, changeInfo, updatedTab);
+      const watcherPromise = tabWatcher.handleTabUpdated(tabId, changeInfo, updatedTab);
+      if (settingsState.isGroupByContainerEnabled()) {
+        return Promise.all([
+          watcherPromise,
+          containerGrouper.handleTabUpdated(tabId, changeInfo, updatedTab),
+        ]);
       }
-    );
+      return watcherPromise;
+    });
 
-    listeners.addEvent(
-      browserApi.tabs?.onRemoved,
-      async (tabId, removeInfo) => {
-        externalLinkWatcher.handleTabRemoved(tabId);
-        tabWatcher.handleTabRemoved(tabId);
-        sessionRestoreTracker.handleTabRemoved(tabId);
-        containerGrouper.forgetTab(tabId);
-        if (settingsState.isGroupByContainerEnabled()) {
-          await containerGrouper.handleTabRemoved(tabId, removeInfo);
-        }
-        await closedSessionCleaner.purge();
+    listeners.addEvent(browserApi.tabs?.onRemoved, async (tabId, removeInfo) => {
+      externalLinkWatcher.handleTabRemoved(tabId);
+      tabWatcher.handleTabRemoved(tabId);
+      sessionRestoreTracker.handleTabRemoved(tabId);
+      containerGrouper.forgetTab(tabId);
+      if (settingsState.isGroupByContainerEnabled()) {
+        await containerGrouper.handleTabRemoved(tabId, removeInfo);
       }
-    );
+      await closedSessionCleaner.purge();
+    });
 
-    listeners.addEvent(
-      browserApi.tabs?.onAttached,
-      async (tabId, attachInfo) => {
-        await settingsLatch.ensure();
-        await containerGrouper.handleTabAttached(tabId, attachInfo);
-      }
-    );
-    listeners.addEvent(
-      browserApi.tabs?.onDetached,
-      async (tabId, detachInfo) => {
-        await settingsLatch.ensure();
-        await containerGrouper.handleTabDetached(tabId, detachInfo);
-      }
-    );
+    listeners.addEvent(browserApi.tabs?.onAttached, async (tabId, attachInfo) => {
+      await settingsLatch.ensure();
+      await containerGrouper.handleTabAttached(tabId, attachInfo);
+    });
+    listeners.addEvent(browserApi.tabs?.onDetached, async (tabId, detachInfo) => {
+      await settingsLatch.ensure();
+      await containerGrouper.handleTabDetached(tabId, detachInfo);
+    });
     listeners.addEvent(browserApi.tabGroups?.onRemoved, async (group) => {
       await settingsLatch.ensure();
       await containerGrouper.handleTabGroupRemoved(group);
@@ -282,47 +263,42 @@ export function createBackgroundController(browserApi, options = {}) {
       }
     });
 
-    listeners.addEvent(
-      browserApi.storage?.onChanged,
-      async (changes, areaName) => {
-        if (areaName !== "local" || !changes) {
-          return;
-        }
-        await settingsLatch.ensure();
-        settingsState.handleStorageChanged(changes, areaName);
-        const extensionToggled = STORAGE_KEY_EXTENSION_ENABLED in changes;
-        const groupSettingToggled = STORAGE_KEY_GROUP_BY_CONTAINER in changes;
-        const groupOrderChanged = STORAGE_KEY_CONTAINER_GROUP_ORDER in changes;
-        if (extensionToggled) {
-          await permissionsController.updateActionBadge();
-          await permissionsController.verifyTabsPermission();
-        }
-        if (extensionToggled || STORAGE_KEY_OPEN_ON_EXTERNAL_LINK in changes) {
-          await permissionsController.verifyExternalLinkPermissions();
-          if (settingsState.isExternalLinkModeEnabled()) {
-            await stampExistingTabs();
-            await sessionRestoreTracker.syncRecentlyClosed();
-          }
-        }
-        if (groupSettingToggled) {
-          if (settingsState.isGroupByContainerEnabled()) {
-            await containerGrouper.organizeAllWindows();
-          } else if (changes[STORAGE_KEY_GROUP_BY_CONTAINER]?.newValue === false) {
-            await containerGrouper.ungroupAllManagedGroups();
-          }
-        } else if (
-          (extensionToggled || groupOrderChanged) &&
-          settingsState.isGroupByContainerEnabled()
-        ) {
-          await containerGrouper.organizeAllWindows();
+    listeners.addEvent(browserApi.storage?.onChanged, async (changes, areaName) => {
+      if (areaName !== "local" || !changes) {
+        return;
+      }
+      await settingsLatch.ensure();
+      settingsState.handleStorageChanged(changes, areaName);
+      const extensionToggled = STORAGE_KEY_EXTENSION_ENABLED in changes;
+      const groupSettingToggled = STORAGE_KEY_GROUP_BY_CONTAINER in changes;
+      const groupOrderChanged = STORAGE_KEY_CONTAINER_GROUP_ORDER in changes;
+      if (extensionToggled) {
+        await permissionsController.updateActionBadge();
+        await permissionsController.verifyTabsPermission();
+      }
+      if (extensionToggled || STORAGE_KEY_OPEN_ON_EXTERNAL_LINK in changes) {
+        await permissionsController.verifyExternalLinkPermissions();
+        if (settingsState.isExternalLinkModeEnabled()) {
+          await stampExistingTabs();
+          await sessionRestoreTracker.syncRecentlyClosed();
         }
       }
-    );
+      if (groupSettingToggled) {
+        if (settingsState.isGroupByContainerEnabled()) {
+          await containerGrouper.organizeAllWindows();
+        } else if (changes[STORAGE_KEY_GROUP_BY_CONTAINER]?.newValue === false) {
+          await containerGrouper.ungroupAllManagedGroups();
+        }
+      } else if (
+        (extensionToggled || groupOrderChanged) &&
+        settingsState.isGroupByContainerEnabled()
+      ) {
+        await containerGrouper.organizeAllWindows();
+      }
+    });
 
     listeners.addEvent(browserApi.runtime?.onMessage, onRuntimeMessage);
-    listeners.addEvent(browserApi.runtime?.onInstalled, () =>
-      initLatch.ensure()
-    );
+    listeners.addEvent(browserApi.runtime?.onInstalled, () => initLatch.ensure());
     listeners.addEvent(browserApi.runtime?.onStartup, () => initLatch.ensure());
   }
 

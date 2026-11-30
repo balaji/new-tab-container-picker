@@ -47,7 +47,6 @@ export function isOwnPickerUrl(runtimeApi, url) {
  */
 export function isOwnPickerTab(runtimeApi, tab) {
   return (
-    isOwnPickerUrl(runtimeApi, tab?.url) ||
-    isOwnPickerUrl(runtimeApi, tab?.pendingUrl)
+    isOwnPickerUrl(runtimeApi, tab?.url) || isOwnPickerUrl(runtimeApi, tab?.pendingUrl)
   );
 }

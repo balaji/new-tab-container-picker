@@ -3,21 +3,21 @@ import {
   EXTERNAL_LINK_OPTIONAL_PERMISSIONS,
   EXTERNAL_LINK_PERMISSION_QUERY,
   EXTERNAL_LINK_REVOCABLE_PERMISSIONS,
-  NEWTAB_OPTIONAL_PERMISSIONS,
   hasPermissions,
+  NEWTAB_OPTIONAL_PERMISSIONS,
   removePermissions,
   requestPermissions,
 } from "../lib/permissions.js";
 import {
+  applySettingsChanges,
   DEFAULT_SETTINGS,
   STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH,
   STORAGE_KEY_CONTAINER_GROUP_ORDER,
   STORAGE_KEY_GROUP_BY_CONTAINER,
   STORAGE_KEY_OPEN_ON_EXTERNAL_LINK,
   STORAGE_KEY_OPEN_ON_NEW_TAB,
-  VALID_CONTAINER_GROUP_ORDERS,
-  applySettingsChanges,
   saveSettings,
+  VALID_CONTAINER_GROUP_ORDERS,
 } from "../lib/settings.js";
 
 /**
@@ -72,10 +72,7 @@ export function createSettingsForm({
     }
     if (containerGroupOrderRow) {
       if (typeof containerGroupOrderRow.classList?.toggle === "function") {
-        containerGroupOrderRow.classList.toggle(
-          "setting-row--disabled",
-          disabled
-        );
+        containerGroupOrderRow.classList.toggle("setting-row--disabled", disabled);
       } else {
         containerGroupOrderRow.className = disabled
           ? "setting-row setting-row--sub setting-row--disabled"
@@ -252,11 +249,9 @@ export function createSettingsForm({
     if (currentSettings[key] !== true) {
       return;
     }
-    const granted = await hasPermissions(
-      browserApi?.permissions,
-      permissionQuery,
-      { fallback: true }
-    );
+    const granted = await hasPermissions(browserApi?.permissions, permissionQuery, {
+      fallback: true,
+    });
     if (!granted) {
       currentSettings[key] = false;
       try {
@@ -281,17 +276,9 @@ export function createSettingsForm({
 
   function attachListeners() {
     listeners.addDom(openOnNewTabInput, "change", handleOpenOnNewTabChange);
-    listeners.addDom(
-      openOnExternalLinkInput,
-      "change",
-      handleOpenOnExternalLinkChange
-    );
+    listeners.addDom(openOnExternalLinkInput, "change", handleOpenOnExternalLinkChange);
     listeners.addDom(autoOpenInput, "change", handleAutoOpenChange);
-    listeners.addDom(
-      groupByContainerInput,
-      "change",
-      handleGroupByContainerChange
-    );
+    listeners.addDom(groupByContainerInput, "change", handleGroupByContainerChange);
     listeners.addDom(
       containerGroupOrderSelect,
       "change",

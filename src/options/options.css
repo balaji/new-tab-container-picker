@@ -31,7 +31,9 @@ body {
   border: 1px solid var(--border-subtle);
   background-color: var(--surface-row);
   cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
 }
 
 .setting-row:hover {
@@ -98,7 +100,10 @@ body {
   font-weight: 500;
   text-align: center;
   cursor: pointer;
-  transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease,
+    box-shadow 120ms ease;
 }
 
 .shortcut-input::placeholder {
@@ -132,7 +137,9 @@ body {
   font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
 }
 
 .shortcut-button:hover:not(:disabled) {
@@ -160,7 +167,9 @@ body {
   font-weight: 500;
   cursor: pointer;
   flex-shrink: 0;
-  transition: border-color 120ms ease, background-color 120ms ease;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
 }
 
 .select-control:hover:not(:disabled) {

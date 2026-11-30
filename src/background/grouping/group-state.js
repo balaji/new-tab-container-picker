@@ -191,10 +191,7 @@ export class ContainerGroupState {
     );
 
     const createdOrder = Object.fromEntries(
-      [...this.#tabCreatedOrder.entries()].map(([tabId, seq]) => [
-        String(tabId),
-        seq,
-      ])
+      [...this.#tabCreatedOrder.entries()].map(([tabId, seq]) => [String(tabId), seq])
     );
 
     try {
@@ -244,8 +241,7 @@ export class ContainerGroupState {
 
     const persistedOrder = persisted.tabCreatedOrder ?? {};
     let maxSeq =
-      typeof persisted.nextCreatedSeq === "number" &&
-      persisted.nextCreatedSeq > 0
+      typeof persisted.nextCreatedSeq === "number" && persisted.nextCreatedSeq > 0
         ? persisted.nextCreatedSeq
         : 1;
 
@@ -263,19 +259,12 @@ export class ContainerGroupState {
     const byWindow = persisted.byWindow ?? {};
     for (const [winKey, entries] of Object.entries(byWindow)) {
       const windowId = Number(winKey);
-      if (
-        !Number.isFinite(windowId) ||
-        !entries ||
-        typeof entries !== "object"
-      ) {
+      if (!Number.isFinite(windowId) || !entries || typeof entries !== "object") {
         continue;
       }
       const map = this.getOrCreateWindowMap(windowId);
       for (const [cookieStoreId, groupId] of Object.entries(entries)) {
-        if (
-          isContainerCookieStoreId(cookieStoreId) &&
-          typeof groupId === "number"
-        ) {
+        if (isContainerCookieStoreId(cookieStoreId) && typeof groupId === "number") {
           map.set(cookieStoreId, groupId);
         }
       }
@@ -297,9 +286,7 @@ export class ContainerGroupState {
     const liveGroups = await this.#browserApi.tabGroups.query({});
     const groupedByWindow = Map.groupBy(liveGroups, (g) => g.windowId);
     for (const [windowId, windowManaged] of this.#managedByWindow.entries()) {
-      const liveIds = new Set(
-        (groupedByWindow.get(windowId) ?? []).map((g) => g.id)
-      );
+      const liveIds = new Set((groupedByWindow.get(windowId) ?? []).map((g) => g.id));
       this.pruneWindowMap(windowManaged, liveIds);
     }
 

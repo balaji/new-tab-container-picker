@@ -78,10 +78,7 @@ export function createTabWatcher(browserApi, deps = {}) {
       return;
     }
 
-    if (
-      isOwnPickerTab(browserApi.runtime, freshTab) ||
-      shouldIgnore(freshTab)
-    ) {
+    if (isOwnPickerTab(browserApi.runtime, freshTab) || shouldIgnore(freshTab)) {
       return;
     }
 

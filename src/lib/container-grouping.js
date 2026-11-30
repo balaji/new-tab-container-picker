@@ -68,11 +68,7 @@ export function isContainerGroupTitleMatch(groupTitle, containerName) {
  * }} params
  * @returns {boolean}
  */
-export function computeGroupModifiedState({
-  groupId,
-  cookieStoreId,
-  unpinnedTabs,
-}) {
+export function computeGroupModifiedState({ groupId, cookieStoreId, unpinnedTabs }) {
   if (!Array.isArray(unpinnedTabs)) {
     return false;
   }

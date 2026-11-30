@@ -45,10 +45,7 @@ export function createMessageRouter({
 
   return function onRuntimeMessage(message) {
     if (message?.type === "allow-external-url") {
-      externalLinkWatcher.allowNextNavigation(
-        message.url,
-        message.cookieStoreId
-      );
+      externalLinkWatcher.allowNextNavigation(message.url, message.cookieStoreId);
       return Promise.resolve({ ok: true });
     }
     if (message?.type === "expect-own-new-tab") {

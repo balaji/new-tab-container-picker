@@ -18,11 +18,11 @@ import { createShortcutController } from "./shortcut-controller.js";
 const DEFAULT_STATUS_DURATION_MS = 1800;
 
 export {
-  NEWTAB_OPTIONAL_PERMISSIONS,
+  EXTERNAL_LINK_OPTIONAL_ORIGINS,
   EXTERNAL_LINK_OPTIONAL_PERMISSIONS,
   EXTERNAL_LINK_REQUIRED_PERMISSIONS,
   EXTERNAL_LINK_REVOCABLE_PERMISSIONS,
-  EXTERNAL_LINK_OPTIONAL_ORIGINS,
+  NEWTAB_OPTIONAL_PERMISSIONS,
 };
 
 /**
@@ -38,26 +38,16 @@ export {
 export async function createOptionsController(deps = {}) {
   const doc = deps.doc ?? document;
   const win =
-    deps.win !== undefined
-      ? deps.win
-      : typeof window !== "undefined"
-        ? window
-        : null;
+    deps.win !== undefined ? deps.win : typeof window !== "undefined" ? window : null;
   const browserApi = deps.browserApi ?? globalThis.browser;
   const resolvedIsMac = deps.isMac ?? isMacPlatform();
   const statusDurationMs = deps.statusDurationMs ?? DEFAULT_STATUS_DURATION_MS;
 
   const openOnNewTabInput = doc.getElementById("setting-open-on-new-tab");
-  const openOnExternalLinkInput = doc.getElementById(
-    "setting-open-on-external-link"
-  );
+  const openOnExternalLinkInput = doc.getElementById("setting-open-on-external-link");
   const autoOpenInput = doc.getElementById("setting-auto-open");
-  const groupByContainerInput = doc.getElementById(
-    "setting-group-by-container"
-  );
-  const containerGroupOrderSelect = doc.getElementById(
-    "setting-container-group-order"
-  );
+  const groupByContainerInput = doc.getElementById("setting-group-by-container");
+  const containerGroupOrderSelect = doc.getElementById("setting-container-group-order");
   const containerGroupOrderRow = doc.getElementById(
     "setting-container-group-order-row"
   );
@@ -76,9 +66,7 @@ export async function createOptionsController(deps = {}) {
     }
     clearTimeout(statusTimer);
     statusEl.textContent = text;
-    statusEl.className = isError
-      ? "save-status save-status--error"
-      : "save-status";
+    statusEl.className = isError ? "save-status save-status--error" : "save-status";
     if (text && statusDurationMs > 0) {
       statusTimer = setTimeout(() => {
         if (!destroyed && statusEl) {
@@ -142,9 +130,6 @@ export async function createOptionsController(deps = {}) {
   };
 }
 
-if (
-  typeof document !== "undefined" &&
-  document.getElementById("setting-auto-open")
-) {
+if (typeof document !== "undefined" && document.getElementById("setting-auto-open")) {
   createOptionsController();
 }

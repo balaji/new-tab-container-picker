@@ -133,8 +133,7 @@ export function createShortcutController({
     } catch (error) {
       if (!isDestroyed()) {
         showStatus(
-          error?.message ||
-            "Firefox rejected that shortcut. Try another combination.",
+          error?.message || "Firefox rejected that shortcut. Try another combination.",
           true
         );
       }
@@ -169,11 +168,7 @@ export function createShortcutController({
       return;
     }
     try {
-      await updateCommandShortcut(
-        browserApi?.commands,
-        "",
-        COMMAND_OPEN_PICKER
-      );
+      await updateCommandShortcut(browserApi?.commands, "", COMMAND_OPEN_PICKER);
       if (isDestroyed()) {
         return;
       }
@@ -196,10 +191,7 @@ export function createShortcutController({
     ) {
       return;
     }
-    const latest = await getCommandShortcut(
-      browserApi.commands,
-      COMMAND_OPEN_PICKER
-    );
+    const latest = await getCommandShortcut(browserApi.commands, COMMAND_OPEN_PICKER);
     if (!isDestroyed() && !isRecording && latest !== currentShortcut) {
       currentShortcut = latest;
       syncShortcutInput();

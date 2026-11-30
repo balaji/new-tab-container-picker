@@ -48,10 +48,7 @@ export function createPermissionsController({
       // Continue updating runtime state even if storage write fails
     }
 
-    settingsState.handleStorageChanged(
-      { [storageKey]: { newValue: false } },
-      "local"
-    );
+    settingsState.handleStorageChanged({ [storageKey]: { newValue: false } }, "local");
   }
 
   async function handleTabsPermissionRevoked() {
@@ -79,11 +76,9 @@ export function createPermissionsController({
       return false;
     }
     try {
-      onBeforeRequestApi.addListener(
-        onBeforeRequest,
-        EXTERNAL_LINK_REQUEST_FILTER,
-        ["blocking"]
-      );
+      onBeforeRequestApi.addListener(onBeforeRequest, EXTERNAL_LINK_REQUEST_FILTER, [
+        "blocking",
+      ]);
       webRequestListenerAttached = true;
       debugLog("webRequest:attached");
       return true;

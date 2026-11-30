@@ -43,11 +43,7 @@ function buildPermissionQuery({ permissions, origins }) {
  * @param {{ fallback?: boolean }} [options]
  * @returns {Promise<boolean>}
  */
-export async function hasPermissions(
-  permissionsApi,
-  query,
-  { fallback = true } = {}
-) {
+export async function hasPermissions(permissionsApi, query, { fallback = true } = {}) {
   if (typeof permissionsApi?.contains !== "function") {
     return fallback;
   }

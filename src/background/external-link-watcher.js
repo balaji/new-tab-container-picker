@@ -169,10 +169,7 @@ export function createExternalLinkWatcher(browserApi, deps = {}) {
       return;
     }
 
-    if (
-      isOwnPickerUrl(browserApi.runtime, changeInfo?.url) ||
-      isOwnTab(updatedTab)
-    ) {
+    if (isOwnPickerUrl(browserApi.runtime, changeInfo?.url) || isOwnTab(updatedTab)) {
       tracker.clearCandidate(tabId);
       tracker.markSettled(tabId, { stamp: false });
       debugLog("update:drop", { tabId, reason: "own-tab", url: changeInfo?.url });
@@ -240,8 +237,7 @@ export function createExternalLinkWatcher(browserApi, deps = {}) {
           !isOwnTab(freshTab)
       );
 
-      let urlMatchesFallback =
-        freshKind === "pending" || tracker.hasCandidate(tabId);
+      let urlMatchesFallback = freshKind === "pending" || tracker.hasCandidate(tabId);
       if (
         !urlMatchesFallback &&
         isEligibleTab &&

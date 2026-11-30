@@ -27,7 +27,7 @@ export function shouldIgnoreCreatedTab(tab, context = {}) {
     return true;
   }
 
-  if (context.ignoredTabIds && context.ignoredTabIds.has(tab.id)) {
+  if (context.ignoredTabIds?.has(tab.id)) {
     return true;
   }
 
@@ -155,9 +155,6 @@ export function classifyTabUrl(url) {
  */
 export function shouldTriggerForWindow(win) {
   return Boolean(
-    win &&
-      win.type === "normal" &&
-      Array.isArray(win.tabs) &&
-      win.tabs.length > 1
+    win && win.type === "normal" && Array.isArray(win.tabs) && win.tabs.length > 1
   );
 }

@@ -1,17 +1,17 @@
-import test from "node:test";
 import assert from "node:assert/strict";
+import test from "node:test";
 import {
   CONTAINER_GROUP_ORDER_FIREFOX,
   CONTAINER_GROUP_ORDER_OLDEST_TAB,
   DEFAULT_SETTINGS,
+  loadSettings,
+  normalizeSettings,
   STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH,
   STORAGE_KEY_CONTAINER_GROUP_ORDER,
   STORAGE_KEY_EXTENSION_ENABLED,
   STORAGE_KEY_GROUP_BY_CONTAINER,
   STORAGE_KEY_OPEN_ON_EXTERNAL_LINK,
   STORAGE_KEY_OPEN_ON_NEW_TAB,
-  loadSettings,
-  normalizeSettings,
   saveSettings,
 } from "../src/lib/settings.js";
 
@@ -107,10 +107,7 @@ test("loadSettings reads storage keys safely and falls back to defaults on error
 });
 
 test("saveSettings persists valid boolean keys and ignores invalid or unknown entries", async () => {
-  assert.equal(
-    await saveSettings(undefined, { autoOpenSingleMatch: true }),
-    false
-  );
+  assert.equal(await saveSettings(undefined, { autoOpenSingleMatch: true }), false);
   assert.equal(await saveSettings({ set() {} }, null), false);
 
   const writes = [];

@@ -1,5 +1,5 @@
-import test from "node:test";
 import assert from "node:assert/strict";
+import test from "node:test";
 import {
   COMMAND_OPEN_PICKER,
   DEFAULT_PICKER_SHORTCUT,
@@ -40,10 +40,7 @@ test("eventToShortcut maps macOS shortcuts using physical event.code (including 
   );
 
   assert.deepEqual(
-    eventToShortcut(
-      { ctrlKey: true, code: "KeyT", key: "t" },
-      { isMac: true }
-    ),
+    eventToShortcut({ ctrlKey: true, code: "KeyT", key: "t" }, { isMac: true }),
     { status: "valid", shortcut: "MacCtrl+T" }
   );
 
@@ -53,7 +50,8 @@ test("eventToShortcut maps macOS shortcuts using physical event.code (including 
   );
 
   assert.equal(
-    eventToShortcut({ altKey: true, key: "Escape", code: "Escape" }, { isMac: true }).status,
+    eventToShortcut({ altKey: true, key: "Escape", code: "Escape" }, { isMac: true })
+      .status,
     "invalid"
   );
 
@@ -108,10 +106,10 @@ test("eventToShortcut handles Windows/Linux modifiers, function keys, Meta rejec
     { status: "valid", shortcut: "Alt+Shift+T" }
   );
 
-  assert.deepEqual(
-    eventToShortcut({ code: "F8", key: "F8" }, { isMac: false }),
-    { status: "valid", shortcut: "F8" }
-  );
+  assert.deepEqual(eventToShortcut({ code: "F8", key: "F8" }, { isMac: false }), {
+    status: "valid",
+    shortcut: "F8",
+  });
 
   const metaRejected = eventToShortcut(
     { metaKey: true, code: "KeyK", key: "k" },
@@ -128,14 +126,14 @@ test("eventToShortcut handles Windows/Linux modifiers, function keys, Meta rejec
   assert.match(threeMods.error, /at most 2 modifiers/i);
 
   // Fallback to event.key when event.code is absent
-  assert.deepEqual(
-    eventToShortcut({ ctrlKey: true, key: "," }, { isMac: false }),
-    { status: "valid", shortcut: "Ctrl+Comma" }
-  );
-  assert.deepEqual(
-    eventToShortcut({ altKey: true, key: " " }, { isMac: false }),
-    { status: "valid", shortcut: "Alt+Space" }
-  );
+  assert.deepEqual(eventToShortcut({ ctrlKey: true, key: "," }, { isMac: false }), {
+    status: "valid",
+    shortcut: "Ctrl+Comma",
+  });
+  assert.deepEqual(eventToShortcut({ altKey: true, key: " " }, { isMac: false }), {
+    status: "valid",
+    shortcut: "Alt+Space",
+  });
   assert.deepEqual(
     eventToShortcut({ ctrlKey: true, key: "ArrowUp" }, { isMac: false }),
     { status: "valid", shortcut: "Ctrl+Up" }
@@ -190,30 +188,15 @@ test("formatShortcutForDisplay formats macOS and non-macOS shortcuts and empty v
     formatShortcutForDisplay("Alt+Shift+T", { isMac: true }),
     "Option+Shift+T"
   );
-  assert.equal(
-    formatShortcutForDisplay("MacCtrl+T", { isMac: true }),
-    "Control+T"
-  );
-  assert.equal(
-    formatShortcutForDisplay("Command+Comma", { isMac: true }),
-    "Command+,"
-  );
-  assert.equal(
-    formatShortcutForDisplay("Alt+Up", { isMac: true }),
-    "Option+↑"
-  );
+  assert.equal(formatShortcutForDisplay("MacCtrl+T", { isMac: true }), "Control+T");
+  assert.equal(formatShortcutForDisplay("Command+Comma", { isMac: true }), "Command+,");
+  assert.equal(formatShortcutForDisplay("Alt+Up", { isMac: true }), "Option+↑");
   assert.equal(
     formatShortcutForDisplay("Alt+Shift+T", { isMac: false }),
     "Alt+Shift+T"
   );
-  assert.equal(
-    formatShortcutForDisplay("Ctrl+Period", { isMac: false }),
-    "Ctrl+."
-  );
-  assert.equal(
-    formatShortcutForDisplay("Ctrl+Left", { isMac: false }),
-    "Ctrl+←"
-  );
+  assert.equal(formatShortcutForDisplay("Ctrl+Period", { isMac: false }), "Ctrl+.");
+  assert.equal(formatShortcutForDisplay("Ctrl+Left", { isMac: false }), "Ctrl+←");
 });
 
 test("commands API wrappers read, update, and reset shortcuts safely", async () => {
@@ -252,9 +235,7 @@ test("commands API wrappers read, update, and reset shortcuts safely", async () 
 
   const updated = await updateCommandShortcut(commandsApi, "shift+alt+c");
   assert.equal(updated, "Alt+Shift+C");
-  assert.deepEqual(updateCalls, [
-    { name: "_execute_action", shortcut: "Alt+Shift+C" },
-  ]);
+  assert.deepEqual(updateCalls, [{ name: "_execute_action", shortcut: "Alt+Shift+C" }]);
 
   const cleared = await updateCommandShortcut(commandsApi, "");
   assert.equal(cleared, "");
@@ -268,10 +249,7 @@ test("commands API wrappers read, update, and reset shortcuts safely", async () 
     updateCommandShortcut(commandsApi, "Shift+T"),
     /Include Ctrl or Alt/
   );
-  await assert.rejects(
-    updateCommandShortcut({}, "Alt+Shift+C"),
-    /unavailable/i
-  );
+  await assert.rejects(updateCommandShortcut({}, "Alt+Shift+C"), /unavailable/i);
   await assert.rejects(resetCommandShortcut({}), /unavailable/i);
 
   assert.equal(

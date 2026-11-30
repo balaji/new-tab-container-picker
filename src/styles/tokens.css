@@ -8,7 +8,10 @@
   --surface-row: light-dark(rgba(21, 20, 26, 0.03), rgba(251, 251, 254, 0.04));
   --surface-row-hover: light-dark(rgba(21, 20, 26, 0.06), rgba(251, 251, 254, 0.08));
   --surface-control: light-dark(#ffffff, #2b2a33);
-  --surface-control-hover: light-dark(rgba(21, 20, 26, 0.07), rgba(251, 251, 254, 0.12));
+  --surface-control-hover: light-dark(
+    rgba(21, 20, 26, 0.07),
+    rgba(251, 251, 254, 0.12)
+  );
 
   --border-subtle: light-dark(rgba(21, 20, 26, 0.12), rgba(251, 251, 254, 0.14));
   --border-control: light-dark(rgba(21, 20, 26, 0.22), rgba(251, 251, 254, 0.24));
@@ -19,7 +22,10 @@
   --accent: light-dark(#0060df, #00ddff);
 
   --default-accent: light-dark(#5b5b66, #cfcfd8);
-  --default-active-border: light-dark(rgba(21, 20, 26, 0.34), rgba(251, 251, 254, 0.38));
+  --default-active-border: light-dark(
+    rgba(21, 20, 26, 0.34),
+    rgba(251, 251, 254, 0.38)
+  );
 
   --shortcut-key-bg: light-dark(#e0e0e6, #32313c);
   --shortcut-key-border: light-dark(rgba(21, 20, 26, 0.22), rgba(251, 251, 254, 0.24));

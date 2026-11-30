@@ -1,7 +1,4 @@
-import {
-  DEFAULT_COOKIE_STORE_ID,
-  getAvailableContainers,
-} from "../lib/containers.js";
+import { DEFAULT_COOKIE_STORE_ID, getAvailableContainers } from "../lib/containers.js";
 import {
   classifyTabUrl,
   getEffectiveTabUrl,
@@ -91,10 +88,7 @@ export function createPickerLauncher({
     if (typeof browserApi.tabs?.get === "function") {
       try {
         const freshTab = await browserApi.tabs.get(tab.id);
-        if (
-          !freshTab ||
-          classifyTabUrl(getEffectiveTabUrl(freshTab)) !== "newtab"
-        ) {
+        if (!freshTab || classifyTabUrl(getEffectiveTabUrl(freshTab)) !== "newtab") {
           return;
         }
         if (typeof freshTab.index === "number") {
@@ -260,9 +254,7 @@ export function createPickerLauncher({
         tabId,
         url,
         reason:
-          check.reason === "windows-get-failed"
-            ? "windows-get-failed"
-            : check.reason,
+          check.reason === "windows-get-failed" ? "windows-get-failed" : check.reason,
         error: check.error?.message,
         windowType: check.parentWindow?.type,
         windowIncognito: check.parentWindow?.incognito,

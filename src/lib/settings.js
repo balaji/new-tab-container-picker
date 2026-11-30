@@ -29,10 +29,7 @@ const BOOLEAN_SETTING_KEYS = [
   STORAGE_KEY_GROUP_BY_CONTAINER,
 ];
 
-const SETTING_KEYS = [
-  ...BOOLEAN_SETTING_KEYS,
-  STORAGE_KEY_CONTAINER_GROUP_ORDER,
-];
+const SETTING_KEYS = [...BOOLEAN_SETTING_KEYS, STORAGE_KEY_CONTAINER_GROUP_ORDER];
 
 /**
  * Normalize a single setting value according to its key's schema, falling back to DEFAULT_SETTINGS.
@@ -139,9 +136,7 @@ export async function saveSettings(storageArea, partial) {
   }
 
   if (
-    VALID_CONTAINER_GROUP_ORDERS.includes(
-      partial[STORAGE_KEY_CONTAINER_GROUP_ORDER]
-    )
+    VALID_CONTAINER_GROUP_ORDERS.includes(partial[STORAGE_KEY_CONTAINER_GROUP_ORDER])
   ) {
     updates[STORAGE_KEY_CONTAINER_GROUP_ORDER] =
       partial[STORAGE_KEY_CONTAINER_GROUP_ORDER];

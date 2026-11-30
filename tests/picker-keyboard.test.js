@@ -1,5 +1,5 @@
-import test from "node:test";
 import assert from "node:assert/strict";
+import test from "node:test";
 import { createKeyboardHandler } from "../src/picker/keyboard-handler.js";
 
 function makeKeyEvent(key, extra = {}) {

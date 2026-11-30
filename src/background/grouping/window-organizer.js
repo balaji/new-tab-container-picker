@@ -108,9 +108,7 @@ export function createWindowOrganizer({
     liveGroups,
     containers
   ) {
-    const containerById = new Map(
-      containers.map((c) => [c.cookieStoreId, c])
-    );
+    const containerById = new Map(containers.map((c) => [c.cookieStoreId, c]));
     const groupById = new Map(liveGroups.map((g) => [g.id, g]));
     const unpinnedTabs = allTabs.filter((t) => t.pinned !== true);
 
@@ -151,13 +149,7 @@ export function createWindowOrganizer({
     }
 
     state.pruneWindowMap(windowManaged, new Set(liveGroups.map((g) => g.id)));
-    await syncLabelsInWindow(
-      windowId,
-      windowManaged,
-      allTabs,
-      liveGroups,
-      containers
-    );
+    await syncLabelsInWindow(windowId, windowManaged, allTabs, liveGroups, containers);
     await state.persist();
   }
 
@@ -199,10 +191,7 @@ export function createWindowOrganizer({
       if (defaultIdsToUngroup.length > 0) {
         await browserApi.tabs.ungroup(defaultIdsToUngroup);
         [allTabs, liveGroups] = await fetchWindowSnapshot(windowId);
-        state.pruneWindowMap(
-          windowManaged,
-          new Set(liveGroups.map((g) => g.id))
-        );
+        state.pruneWindowMap(windowManaged, new Set(liveGroups.map((g) => g.id)));
       }
 
       const orderedContainers = orderContainersForWindow({
@@ -311,18 +300,13 @@ export function createWindowOrganizer({
       state.pruneWindowMap(windowManaged, liveGroupIds);
 
       if (isContainerCookieStoreId(tab.cookieStoreId)) {
-        const container = containers.find(
-          (c) => c.cookieStoreId === tab.cookieStoreId
-        );
+        const container = containers.find((c) => c.cookieStoreId === tab.cookieStoreId);
         if (!container) {
           return;
         }
 
         const existingGroupId = windowManaged.get(tab.cookieStoreId);
-        if (
-          typeof existingGroupId === "number" &&
-          liveGroupIds.has(existingGroupId)
-        ) {
+        if (typeof existingGroupId === "number" && liveGroupIds.has(existingGroupId)) {
           if (tab.groupId !== existingGroupId) {
             await browserApi.tabs.group({
               groupId: existingGroupId,
@@ -370,11 +354,7 @@ export function createWindowOrganizer({
         managedGroupIds,
         currentTabIndex: freshTab?.index,
       });
-      if (
-        targetIndex !== null &&
-        freshTab &&
-        freshTab.index !== targetIndex
-      ) {
+      if (targetIndex !== null && freshTab && freshTab.index !== targetIndex) {
         await browserApi.tabs.move(tab.id, { index: targetIndex });
       }
     });

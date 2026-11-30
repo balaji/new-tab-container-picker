@@ -73,8 +73,7 @@ function entryMatchesRequest(entry, requestKeys, requestStoreKey) {
     return false;
   }
   const urlMatches =
-    entry.urlKey === requestKeys.urlKey ||
-    entry.looseKey === requestKeys.looseKey;
+    entry.urlKey === requestKeys.urlKey || entry.looseKey === requestKeys.looseKey;
   if (!urlMatches) {
     return false;
   }
@@ -200,8 +199,7 @@ export function createSessionRestoreTracker(browserApi, deps = {}) {
       return;
     }
 
-    const { map: nextMap, order: nextOrder } =
-      buildClosedSessionSnapshot(recent);
+    const { map: nextMap, order: nextOrder } = buildClosedSessionSnapshot(recent);
 
     if (hasSnapshot && knownClosedSessions.size > 0) {
       let newCount = 0;
@@ -321,10 +319,7 @@ export function createSessionRestoreTracker(browserApi, deps = {}) {
       typeof browserApi?.sessions?.getTabValue === "function"
     ) {
       try {
-        const seen = await browserApi.sessions.getTabValue(
-          tabId,
-          TAB_SESSION_SEEN_KEY
-        );
+        const seen = await browserApi.sessions.getTabValue(tabId, TAB_SESSION_SEEN_KEY);
         if (seen) {
           return true;
         }

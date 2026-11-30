@@ -5,9 +5,9 @@ import { isOwnPickerUrl } from "./browser-actions.js";
 import { ContainerGroupState, SESSION_STORAGE_KEY } from "./grouping/group-state.js";
 import { createWindowOrganizer } from "./grouping/window-organizer.js";
 import {
-  WindowQueue,
   getNormalWindowIds,
   isTabGroupsSupported,
+  WindowQueue,
 } from "./grouping/window-queue.js";
 
 /**
@@ -24,8 +24,7 @@ import {
  */
 export function createContainerGrouper(browserApi, deps = {}) {
   const isEnabled = deps.isEnabled ?? (() => true);
-  const getOrderMode =
-    deps.getOrderMode ?? (() => CONTAINER_GROUP_ORDER_FIREFOX);
+  const getOrderMode = deps.getOrderMode ?? (() => CONTAINER_GROUP_ORDER_FIREFOX);
   const isOwnTab =
     deps.isOwnTab ??
     ((tab) =>

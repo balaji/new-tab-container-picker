@@ -1,8 +1,8 @@
-import test from "node:test";
 import assert from "node:assert/strict";
+import test from "node:test";
 import {
-  DEFAULT_MAX_PASSES,
   createClosedSessionCleaner,
+  DEFAULT_MAX_PASSES,
   isClosedPickerTab,
   isClosedPickerWindow,
 } from "../src/background/closed-session-cleaner.js";
@@ -11,8 +11,7 @@ const runtime = {
   getURL: (path) => `moz-extension://test-uuid/${path}`,
 };
 
-const PICKER_URL =
-  "moz-extension://test-uuid/src/picker/picker.html?session=abc-123";
+const PICKER_URL = "moz-extension://test-uuid/src/picker/picker.html?session=abc-123";
 
 test("isClosedPickerWindow and isClosedPickerTab match picker URLs and reject non-picker or malformed entries", () => {
   assert.equal(
@@ -139,8 +138,7 @@ test("purge forgets closed picker windows and tabs while preserving user entries
       async forgetClosedTab(windowId, sessionId) {
         forgottenTabs.push([windowId, sessionId]);
         const idx = recent.findIndex(
-          (e) =>
-            e.tab?.windowId === windowId && e.tab?.sessionId === sessionId
+          (e) => e.tab?.windowId === windowId && e.tab?.sessionId === sessionId
         );
         if (idx !== -1) recent.splice(idx, 1);
       },
@@ -215,9 +213,7 @@ test("purge coalesces synchronous re-entrant calls triggered inside forgetClosed
 });
 
 test("purge catches a second closed picker window arriving mid-purge on the follow-up pass", async () => {
-  const recent = [
-    { window: { sessionId: "w-1", tabs: [{ url: PICKER_URL }] } },
-  ];
+  const recent = [{ window: { sessionId: "w-1", tabs: [{ url: PICKER_URL }] } }];
   const forgottenWindows = [];
   let releaseFirstForget;
   const firstForgetStarted = new Promise((resolve) => {
@@ -355,8 +351,7 @@ test("expectReplacedTab forgets a cancelled container placeholder tab one-shot a
         async forgetClosedTab(windowId, sessionId) {
           forgottenTabs.push([windowId, sessionId]);
           const idx = recent.findIndex(
-            (e) =>
-              e.tab?.windowId === windowId && e.tab?.sessionId === sessionId
+            (e) => e.tab?.windowId === windowId && e.tab?.sessionId === sessionId
           );
           if (idx !== -1) recent.splice(idx, 1);
         },

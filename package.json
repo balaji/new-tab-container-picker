@@ -6,11 +6,15 @@
   "description": "Choose a Firefox Multi-Account Container via a quick searchable popup whenever you open a new tab.",
   "scripts": {
     "test": "node --test tests/*.test.js",
-    "lint": "web-ext lint --source-dir=. --ignore-files=package.json package-lock.json node_modules tests README.md .gitignore web-ext-artifacts",
-    "build": "web-ext build --source-dir=. --overwrite-dest --ignore-files=package.json package-lock.json node_modules tests README.md .gitignore web-ext-artifacts",
-    "start": "web-ext run --source-dir=. --ignore-files=package.json package-lock.json node_modules tests README.md .gitignore web-ext-artifacts"
+    "lint:js": "biome check src tests scripts",
+    "lint:sizes": "node scripts/check-file-sizes.mjs",
+    "format": "biome format --write src tests scripts",
+    "lint": "web-ext lint --source-dir=. --ignore-files=package.json package-lock.json node_modules tests README.md .gitignore web-ext-artifacts biome.json jsconfig.json scripts .agents",
+    "build": "web-ext build --source-dir=. --overwrite-dest --ignore-files=package.json package-lock.json node_modules tests README.md .gitignore web-ext-artifacts biome.json jsconfig.json scripts .agents",
+    "start": "web-ext run --source-dir=. --ignore-files=package.json package-lock.json node_modules tests README.md .gitignore web-ext-artifacts biome.json jsconfig.json scripts .agents"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.9",
     "web-ext": "^10.8.0"
   }
 }

@@ -1,12 +1,12 @@
 import {
+  applySettingsChanges,
   DEFAULT_SETTINGS,
+  loadSettings,
   STORAGE_KEY_CONTAINER_GROUP_ORDER,
   STORAGE_KEY_EXTENSION_ENABLED,
   STORAGE_KEY_GROUP_BY_CONTAINER,
   STORAGE_KEY_OPEN_ON_EXTERNAL_LINK,
   STORAGE_KEY_OPEN_ON_NEW_TAB,
-  applySettingsChanges,
-  loadSettings,
 } from "../lib/settings.js";
 
 /**
@@ -45,8 +45,7 @@ export function createSettingsState(browserApi) {
     // while keeping the individual preferences intact for when it is turned back on.
     isNewTabModeEnabled: () =>
       Boolean(
-        current[STORAGE_KEY_EXTENSION_ENABLED] &&
-          current[STORAGE_KEY_OPEN_ON_NEW_TAB]
+        current[STORAGE_KEY_EXTENSION_ENABLED] && current[STORAGE_KEY_OPEN_ON_NEW_TAB]
       ),
     isExternalLinkModeEnabled: () =>
       Boolean(
@@ -58,8 +57,7 @@ export function createSettingsState(browserApi) {
         current[STORAGE_KEY_EXTENSION_ENABLED] &&
           current[STORAGE_KEY_GROUP_BY_CONTAINER]
       ),
-    getContainerGroupOrder: () =>
-      String(current[STORAGE_KEY_CONTAINER_GROUP_ORDER]),
+    getContainerGroupOrder: () => String(current[STORAGE_KEY_CONTAINER_GROUP_ORDER]),
     getSettings: () => ({ ...current }),
     handleStorageChanged,
   };

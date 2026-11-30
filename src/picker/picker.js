@@ -5,11 +5,11 @@ import {
   getNextIndex,
 } from "../lib/filter.js";
 import {
+  applySettingsChanges,
   DEFAULT_SETTINGS,
   STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH,
   STORAGE_KEY_EXTENSION_ENABLED,
   STORAGE_KEY_GROUP_BY_CONTAINER,
-  applySettingsChanges,
   saveSettings,
 } from "../lib/settings.js";
 import { createStatusAnnouncer } from "./announcer.js";
@@ -114,9 +114,7 @@ export async function createPickerController(deps = {}) {
     renderExtensionToggle();
     renderRegroupButton();
     announcer.announceImmediate(
-      extensionEnabled
-        ? "Advanced features turned on"
-        : "Advanced features turned off"
+      extensionEnabled ? "Advanced features turned on" : "Advanced features turned off"
     );
     try {
       await saveSettings(browserApi?.storage?.local, {
@@ -153,11 +151,7 @@ export async function createPickerController(deps = {}) {
     }
     if (changedKeys.has(STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH)) {
       autoOpenSingleMatch = Boolean(next[STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH]);
-      if (
-        !unavailableReason &&
-        !client.isSettled() &&
-        allContainers.length > 0
-      ) {
+      if (!unavailableReason && !client.isSettled() && allContainers.length > 0) {
         const hasQuery = searchInput.value.trim().length > 0;
         listRenderer.render(filteredContainers, activeIndex, {
           shortcutChars: getActiveShortcutChars(hasQuery),
@@ -299,13 +293,9 @@ export async function createPickerController(deps = {}) {
   }
 
   const scheduleTimeout =
-    typeof win.setTimeout === "function"
-      ? win.setTimeout.bind(win)
-      : setTimeout;
+    typeof win.setTimeout === "function" ? win.setTimeout.bind(win) : setTimeout;
   const cancelTimeout =
-    typeof win.clearTimeout === "function"
-      ? win.clearTimeout.bind(win)
-      : clearTimeout;
+    typeof win.clearTimeout === "function" ? win.clearTimeout.bind(win) : clearTimeout;
 
   focusTimerId = scheduleTimeout(() => {
     focusTimerId = null;
@@ -355,8 +345,7 @@ export async function createPickerController(deps = {}) {
     }
     listRenderer.render([], -1);
 
-    const message =
-      UNAVAILABLE_MESSAGES[unavailableReason] ?? DEFAULT_EMPTY_STATE_TEXT;
+    const message = UNAVAILABLE_MESSAGES[unavailableReason] ?? DEFAULT_EMPTY_STATE_TEXT;
     if (emptyStateEl) {
       emptyStateEl.textContent = message;
       emptyStateEl.hidden = false;

@@ -196,7 +196,9 @@ html[data-mode="tab"] .list-wrapper {
   color: var(--text-muted);
   font: inherit;
   cursor: pointer;
-  transition: background-color 110ms ease, color 110ms ease;
+  transition:
+    background-color 110ms ease,
+    color 110ms ease;
 }
 
 .extension-toggle:hover {
@@ -255,7 +257,9 @@ html[data-mode="tab"] .list-wrapper {
   color: var(--text-muted);
   cursor: pointer;
   flex-shrink: 0;
-  transition: background-color 110ms ease, color 110ms ease;
+  transition:
+    background-color 110ms ease,
+    color 110ms ease;
 }
 
 .settings-button:hover {
@@ -294,7 +298,9 @@ html[data-mode="tab"] .list-wrapper {
   font-weight: 500;
   cursor: pointer;
   flex-shrink: 0;
-  transition: background-color 110ms ease, color 110ms ease;
+  transition:
+    background-color 110ms ease,
+    color 110ms ease;
 }
 
 .regroup-button[hidden] {

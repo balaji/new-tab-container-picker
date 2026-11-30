@@ -1,7 +1,6 @@
 import { DEFAULT_COOKIE_STORE_ID } from "../lib/containers.js";
 
-export const SAFE_ICON_URL_RE =
-  /^resource:\/\/usercontext-content\/[a-z0-9_-]+\.svg$/i;
+export const SAFE_ICON_URL_RE = /^resource:\/\/usercontext-content\/[a-z0-9_-]+\.svg$/i;
 
 function createDefaultIconElement(doc) {
   const svgNs = "http://www.w3.org/2000/svg";
@@ -48,10 +47,7 @@ export function createContainerIconElement(doc, container) {
     SAFE_ICON_URL_RE.test(container.iconUrl)
   ) {
     iconEl.className = "container-icon container-icon--masked";
-    iconEl.style.setProperty(
-      "--container-icon-url",
-      `url("${container.iconUrl}")`
-    );
+    iconEl.style.setProperty("--container-icon-url", `url("${container.iconUrl}")`);
   } else {
     iconEl.className = "container-icon container-icon--dot";
   }

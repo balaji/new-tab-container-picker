@@ -1,5 +1,5 @@
-import test from "node:test";
 import assert from "node:assert/strict";
+import test from "node:test";
 import { createStatusAnnouncer } from "../src/picker/announcer.js";
 
 test("createStatusAnnouncer debounces match counts and clears empty-query announcements", async () => {

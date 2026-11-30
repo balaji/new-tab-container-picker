@@ -29,7 +29,10 @@
   color: var(--text-primary);
   cursor: pointer;
   user-select: none;
-  transition: background-color 110ms ease, border-color 110ms ease, box-shadow 110ms ease;
+  transition:
+    background-color 110ms ease,
+    border-color 110ms ease,
+    box-shadow 110ms ease;
 }
 
 .container-item--default {
@@ -57,7 +60,8 @@
   background-color: color-mix(in oklab, var(--container-color) 26%, transparent);
   border-color: color-mix(in oklab, var(--container-color) 52%, transparent);
   border-inline-start-color: var(--container-color);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--container-color) 42%, transparent);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklab, var(--container-color) 42%, transparent);
 }
 
 .container-item:focus-visible {
