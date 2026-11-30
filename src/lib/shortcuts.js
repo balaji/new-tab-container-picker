@@ -102,8 +102,7 @@ export function isMacPlatform(nav = globalThis.navigator) {
   return /mac/i.test(String(nav?.platform || nav?.userAgent || ""));
 }
 
-function canonicalizeKeyToken(rawToken) {
-  const token = String(rawToken || "").trim();
+function matchStandardCommandKey(token) {
   if (/^[a-z]$/i.test(token)) {
     return token.toUpperCase();
   }
@@ -111,10 +110,16 @@ function canonicalizeKeyToken(rawToken) {
     return token;
   }
   const fnMatch = /^f([1-9]|1[0-2])$/i.exec(token);
-  if (fnMatch) {
-    return `F${fnMatch[1]}`;
-  }
-  return NAMED_KEY_ALIASES[token.toLowerCase()] ?? null;
+  return fnMatch ? `F${fnMatch[1]}` : null;
+}
+
+function canonicalizeKeyToken(rawToken) {
+  const token = String(rawToken ?? "").trim();
+  return (
+    matchStandardCommandKey(token) ??
+    NAMED_KEY_ALIASES[token.toLowerCase()] ??
+    null
+  );
 }
 
 function mapCodeToCommandKey(code) {
@@ -140,17 +145,7 @@ function mapFallbackKeyToCommandKey(key) {
   if (typeof key !== "string" || key.length === 0) {
     return null;
   }
-  if (/^[a-z]$/i.test(key)) {
-    return key.toUpperCase();
-  }
-  if (/^[0-9]$/.test(key)) {
-    return key;
-  }
-  const fnMatch = /^f([1-9]|1[0-2])$/i.exec(key);
-  if (fnMatch) {
-    return `F${fnMatch[1]}`;
-  }
-  return FALLBACK_KEY_ALIASES[key] ?? null;
+  return matchStandardCommandKey(key) ?? FALLBACK_KEY_ALIASES[key] ?? null;
 }
 
 /**

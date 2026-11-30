@@ -152,6 +152,7 @@ export function createPickerClient({
    *   containers: Array<object>,
    *   autoOpenSingleMatch: boolean,
    *   groupTabsByContainer: boolean,
+   *   extensionEnabled: boolean,
    *   unavailableReason: "private-window" | "containers-disabled" | null,
    *   isPreview: boolean,
    * }>}
@@ -162,6 +163,7 @@ export function createPickerClient({
         containers: PREVIEW_CONTAINERS.slice(),
         autoOpenSingleMatch: params.get("autoOpen") === "1",
         groupTabsByContainer: params.get("groupTabs") === "1",
+        extensionEnabled: true,
         unavailableReason: null,
         isPreview: true,
       };
@@ -174,6 +176,7 @@ export function createPickerClient({
           containers: [],
           autoOpenSingleMatch: false,
           groupTabsByContainer: false,
+          extensionEnabled: true,
           unavailableReason: "private-window",
           isPreview: false,
         };
@@ -192,6 +195,7 @@ export function createPickerClient({
         containers: [],
         autoOpenSingleMatch: Boolean(settings.autoOpenSingleMatch),
         groupTabsByContainer: Boolean(settings.groupTabsByContainer),
+        extensionEnabled: settings.extensionEnabled !== false,
         unavailableReason: "containers-disabled",
         isPreview: false,
       };
@@ -201,6 +205,7 @@ export function createPickerClient({
       containers,
       autoOpenSingleMatch: Boolean(settings.autoOpenSingleMatch),
       groupTabsByContainer: Boolean(settings.groupTabsByContainer),
+      extensionEnabled: settings.extensionEnabled !== false,
       unavailableReason: null,
       isPreview: false,
     };

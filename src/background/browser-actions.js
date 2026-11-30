@@ -38,3 +38,16 @@ export function isOwnPickerUrl(runtimeApi, url) {
   }
   return url.startsWith(getPickerUrlPrefix(runtimeApi));
 }
+
+/**
+ * Determine whether a tab object points to this extension's picker page via url or pendingUrl.
+ * @param {{ getURL?: (path: string) => string } | undefined} runtimeApi
+ * @param {{ url?: unknown, pendingUrl?: unknown } | null | undefined} tab
+ * @returns {boolean}
+ */
+export function isOwnPickerTab(runtimeApi, tab) {
+  return (
+    isOwnPickerUrl(runtimeApi, tab?.url) ||
+    isOwnPickerUrl(runtimeApi, tab?.pendingUrl)
+  );
+}

@@ -53,6 +53,63 @@ export function getEffectiveTabUrl(tab) {
 }
 
 /**
+ * Return a closed session tab's primary URL, falling back to `pendingUrl` when `url` is empty.
+ * Unlike live tabs (`getEffectiveTabUrl`), closed sessions treat an existing `url` as authoritative.
+ * @param {object | null | undefined} tab
+ * @returns {unknown}
+ */
+export function getClosedTabUrl(tab) {
+  return tab?.url || tab?.pendingUrl;
+}
+
+/**
+ * Normalize an HTTP(S) URL into an exact hashless key and a scheme-agnostic key
+ * (so http -> https HSTS upgrades on restore still match).
+ * @param {unknown} rawUrl
+ * @returns {{ urlKey: string, looseKey: string } | null}
+ */
+export function normalizeSessionUrlKeys(rawUrl) {
+  const normalized = parseHttpUrl(rawUrl);
+  if (!normalized) {
+    return null;
+  }
+  try {
+    const parsed = new URL(normalized);
+    parsed.hash = "";
+    return {
+      urlKey: parsed.href,
+      looseKey: `${parsed.host}${parsed.pathname}${parsed.search}`,
+    };
+  } catch {
+    return {
+      urlKey: normalized,
+      looseKey: normalized,
+    };
+  }
+}
+
+/**
+ * Normalize an HTTP(S) URL into its hashless key for one-shot navigation matching.
+ * @param {unknown} rawUrl
+ * @returns {string | null}
+ */
+export function normalizeRequestKey(rawUrl) {
+  return normalizeSessionUrlKeys(rawUrl)?.urlKey ?? null;
+}
+
+/**
+ * Normalize a cookieStoreId to a non-empty string or fallback value.
+ * @param {unknown} cookieStoreId
+ * @param {string | null} [fallback]
+ * @returns {string | null}
+ */
+export function normalizeStoreKey(cookieStoreId, fallback = null) {
+  return typeof cookieStoreId === "string" && cookieStoreId.length > 0
+    ? cookieStoreId
+    : fallback;
+}
+
+/**
  * Validate and normalize an HTTP(S) URL string, returning null for non-HTTP(S) or invalid values.
  * @param {unknown} rawUrl
  * @returns {string | null}

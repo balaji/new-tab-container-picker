@@ -144,6 +144,29 @@ export function orderContainersForWindow({
     .map((entry) => entry.container);
 }
 
+function sortTabsByIndex(tabs) {
+  return Array.isArray(tabs) ? tabs.toSorted((a, b) => a.index - b.index) : [];
+}
+
+function countPinnedTabs(sortedTabs) {
+  return sortedTabs.filter((t) => t.pinned === true).length;
+}
+
+function findMaxManagedIndex(sortedTabs, managedIds) {
+  if (!managedIds || managedIds.size === 0) {
+    return -1;
+  }
+  let maxIdx = -1;
+  for (const tab of sortedTabs) {
+    if (tab.pinned !== true && managedIds.has(tab.groupId)) {
+      if (tab.index > maxIdx) {
+        maxIdx = tab.index;
+      }
+    }
+  }
+  return maxIdx;
+}
+
 /**
  * Compute the target index for moving a newly created 1-tab container group into
  * [Pinned] -> [Container groups] -> [Default].
@@ -167,24 +190,17 @@ export function computeNewGroupInsertIndex({
   currentTabIndex,
   orderMode = CONTAINER_GROUP_ORDER_FIREFOX,
 }) {
-  const sortedTabs = Array.isArray(tabs)
-    ? [...tabs].sort((a, b) => a.index - b.index)
-    : [];
-  const pinnedCount = sortedTabs.filter((t) => t.pinned === true).length;
+  const sortedTabs = sortTabsByIndex(tabs);
+  const pinnedCount = countPinnedTabs(sortedTabs);
 
   let rawTarget = pinnedCount;
 
   if (orderMode === CONTAINER_GROUP_ORDER_OLDEST_TAB) {
     if (managedGroups instanceof Map && managedGroups.size > 0) {
-      const managedIds = new Set(managedGroups.values());
-      let maxManagedIdx = -1;
-      for (const tab of sortedTabs) {
-        if (tab.pinned !== true && managedIds.has(tab.groupId)) {
-          if (tab.index > maxManagedIdx) {
-            maxManagedIdx = tab.index;
-          }
-        }
-      }
+      const maxManagedIdx = findMaxManagedIndex(
+        sortedTabs,
+        new Set(managedGroups.values())
+      );
       if (maxManagedIdx >= 0) {
         rawTarget = maxManagedIdx + 1;
       }
@@ -251,21 +267,12 @@ export function computeDefaultTabInsertIndex({
   managedGroupIds,
   currentTabIndex,
 }) {
-  const sortedTabs = Array.isArray(tabs)
-    ? [...tabs].sort((a, b) => a.index - b.index)
-    : [];
-  const pinnedCount = sortedTabs.filter((t) => t.pinned === true).length;
-
-  let maxManagedIdx = -1;
-  if (managedGroupIds instanceof Set && managedGroupIds.size > 0) {
-    for (const tab of sortedTabs) {
-      if (tab.pinned !== true && managedGroupIds.has(tab.groupId)) {
-        if (tab.index > maxManagedIdx) {
-          maxManagedIdx = tab.index;
-        }
-      }
-    }
-  }
+  const sortedTabs = sortTabsByIndex(tabs);
+  const pinnedCount = countPinnedTabs(sortedTabs);
+  const maxManagedIdx =
+    managedGroupIds instanceof Set
+      ? findMaxManagedIndex(sortedTabs, managedGroupIds)
+      : -1;
 
   if (maxManagedIdx < 0) {
     if (typeof currentTabIndex === "number") {

@@ -1,13 +1,15 @@
+import { createListenerRegistry } from "../lib/async.js";
 import {
   computeUniqueShortcutChars,
   filterContainers,
   getNextIndex,
 } from "../lib/filter.js";
 import {
+  DEFAULT_SETTINGS,
   STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH,
   STORAGE_KEY_EXTENSION_ENABLED,
   STORAGE_KEY_GROUP_BY_CONTAINER,
-  loadSettings,
+  applySettingsChanges,
   saveSettings,
 } from "../lib/settings.js";
 import { createStatusAnnouncer } from "./announcer.js";
@@ -132,21 +134,30 @@ export async function createPickerController(deps = {}) {
     if (areaName !== "local" || !changes) {
       return;
     }
-    if (STORAGE_KEY_EXTENSION_ENABLED in changes) {
-      const next = changes[STORAGE_KEY_EXTENSION_ENABLED]?.newValue;
-      extensionEnabled = typeof next === "boolean" ? next : true;
+    const { next, changedKeys } = applySettingsChanges(
+      {
+        [STORAGE_KEY_EXTENSION_ENABLED]: extensionEnabled,
+        [STORAGE_KEY_GROUP_BY_CONTAINER]: groupTabsByContainer,
+        [STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH]: autoOpenSingleMatch,
+      },
+      changes
+    );
+    if (changedKeys.has(STORAGE_KEY_EXTENSION_ENABLED)) {
+      extensionEnabled = Boolean(next[STORAGE_KEY_EXTENSION_ENABLED]);
       renderExtensionToggle();
       renderRegroupButton();
     }
-    if (STORAGE_KEY_GROUP_BY_CONTAINER in changes) {
-      const next = changes[STORAGE_KEY_GROUP_BY_CONTAINER]?.newValue;
-      groupTabsByContainer = typeof next === "boolean" ? next : false;
+    if (changedKeys.has(STORAGE_KEY_GROUP_BY_CONTAINER)) {
+      groupTabsByContainer = Boolean(next[STORAGE_KEY_GROUP_BY_CONTAINER]);
       renderRegroupButton();
     }
-    if (STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH in changes) {
-      const next = changes[STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH]?.newValue;
-      autoOpenSingleMatch = typeof next === "boolean" ? next : false;
-      if (!unavailableReason && !client.isSettled() && allContainers.length > 0) {
+    if (changedKeys.has(STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH)) {
+      autoOpenSingleMatch = Boolean(next[STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH]);
+      if (
+        !unavailableReason &&
+        !client.isSettled() &&
+        allContainers.length > 0
+      ) {
         const hasQuery = searchInput.value.trim().length > 0;
         listRenderer.render(filteredContainers, activeIndex, {
           shortcutChars: getActiveShortcutChars(hasQuery),
@@ -271,15 +282,16 @@ export async function createPickerController(deps = {}) {
     onCancel: () => client.cancelEscape(),
   });
 
-  searchInput.addEventListener("input", applyFilter);
-  searchInput.addEventListener("compositionstart", handleCompositionStart);
-  searchInput.addEventListener("compositionend", handleCompositionEnd);
-  settingsBtn?.addEventListener("click", client.openSettings);
-  toggleBtn?.addEventListener("click", handleToggleClick);
-  regroupBtn?.addEventListener("click", client.regroupCurrentWindow);
-  browserApi?.storage?.onChanged?.addListener?.(handleStorageChanged);
-  doc.addEventListener("keydown", handleKeyDown);
-  win.addEventListener("focus", focusSearchInput);
+  const listeners = createListenerRegistry();
+  listeners.addDom(searchInput, "input", applyFilter);
+  listeners.addDom(searchInput, "compositionstart", handleCompositionStart);
+  listeners.addDom(searchInput, "compositionend", handleCompositionEnd);
+  listeners.addDom(settingsBtn, "click", client.openSettings);
+  listeners.addDom(toggleBtn, "click", handleToggleClick);
+  listeners.addDom(regroupBtn, "click", client.regroupCurrentWindow);
+  listeners.addEvent(browserApi?.storage?.onChanged, handleStorageChanged);
+  listeners.addDom(doc, "keydown", handleKeyDown);
+  listeners.addDom(win, "focus", focusSearchInput);
 
   focusSearchInput();
   if (typeof win.requestAnimationFrame === "function") {
@@ -313,28 +325,7 @@ export async function createPickerController(deps = {}) {
       focusTimerId = null;
     }
     announcer.clear();
-    searchInput.removeEventListener("input", applyFilter);
-    searchInput.removeEventListener("compositionstart", handleCompositionStart);
-    searchInput.removeEventListener("compositionend", handleCompositionEnd);
-    settingsBtn?.removeEventListener("click", client.openSettings);
-    toggleBtn?.removeEventListener("click", handleToggleClick);
-    regroupBtn?.removeEventListener("click", client.regroupCurrentWindow);
-    browserApi?.storage?.onChanged?.removeListener?.(handleStorageChanged);
-    doc.removeEventListener("keydown", handleKeyDown);
-    win.removeEventListener("focus", focusSearchInput);
-  }
-
-  if (toggleBtn || regroupBtn) {
-    loadSettings(browserApi?.storage?.local).then((settings) => {
-      if (!destroyed) {
-        extensionEnabled = settings[STORAGE_KEY_EXTENSION_ENABLED] !== false;
-        groupTabsByContainer = Boolean(
-          settings[STORAGE_KEY_GROUP_BY_CONTAINER]
-        );
-        renderExtensionToggle();
-        renderRegroupButton();
-      }
-    });
+    listeners.clear();
   }
 
   const loaded = await client.loadState();
@@ -343,6 +334,10 @@ export async function createPickerController(deps = {}) {
     win.close?.();
     return null;
   }
+
+  extensionEnabled =
+    loaded.extensionEnabled ?? Boolean(DEFAULT_SETTINGS[STORAGE_KEY_EXTENSION_ENABLED]);
+  renderExtensionToggle();
 
   if (loaded.unavailableReason) {
     unavailableReason = loaded.unavailableReason;
