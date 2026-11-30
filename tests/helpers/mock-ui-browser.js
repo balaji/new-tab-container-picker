@@ -1,3 +1,5 @@
+import { sanitizeColorCode } from "../../src/lib/containers.js";
+
 export const SAMPLE_IDENTITIES = [
   {
     cookieStoreId: "firefox-container-1",
@@ -41,11 +43,21 @@ export function createTestPickerApi({
   containersMode = "enabled",
   supportMove = true,
   failMove = false,
+  supportManage = true,
+  failCreate = false,
+  failUpdate = false,
+  failRemove = false,
+  supportedColors = null,
+  supportedIcons = null,
 } = {}) {
   const mutableIdentities = identities.map((c) => ({ ...c }));
   const createdTabs = [];
   const moveCalls = [];
+  const createCalls = [];
+  const updateCalls = [];
+  const removeCalls = [];
   let openOptionsCalls = 0;
+  let nextContainerId = 100;
 
   const contextualIdentities = {
     async query() {
@@ -82,6 +94,59 @@ export function createTestPickerApi({
     };
   }
 
+  if (supportManage) {
+    contextualIdentities.create = async (details) => {
+      createCalls.push({ ...details });
+      if (failCreate) throw new Error("Create failed");
+      nextContainerId += 1;
+      const created = {
+        cookieStoreId: `firefox-container-${nextContainerId}`,
+        name: details.name,
+        color: details.color,
+        colorCode: sanitizeColorCode(null, details.color),
+        icon: details.icon,
+        iconUrl: `resource://usercontext-content/${details.icon}.svg`,
+      };
+      mutableIdentities.push(created);
+      return { ...created };
+    };
+
+    contextualIdentities.update = async (cookieStoreId, details) => {
+      updateCalls.push({ cookieStoreId, ...details });
+      if (failUpdate) throw new Error("Update failed");
+      const idx = mutableIdentities.findIndex((c) => c.cookieStoreId === cookieStoreId);
+      if (idx < 0) throw new Error("Not found");
+      const updated = {
+        ...mutableIdentities[idx],
+        name: details.name,
+        color: details.color,
+        colorCode: sanitizeColorCode(null, details.color),
+        icon: details.icon,
+        iconUrl: `resource://usercontext-content/${details.icon}.svg`,
+      };
+      mutableIdentities[idx] = updated;
+      return { ...updated };
+    };
+
+    contextualIdentities.remove = async (cookieStoreId) => {
+      removeCalls.push(cookieStoreId);
+      if (failRemove) throw new Error("Remove failed");
+      const idx = mutableIdentities.findIndex((c) => c.cookieStoreId === cookieStoreId);
+      if (idx < 0) throw new Error("Not found");
+      const [removed] = mutableIdentities.splice(idx, 1);
+      return { ...removed };
+    };
+
+    if (supportedColors) {
+      contextualIdentities.getSupportedColors = async () =>
+        supportedColors.map((c) => ({ ...c }));
+    }
+    if (supportedIcons) {
+      contextualIdentities.getSupportedIcons = async () =>
+        supportedIcons.map((i) => ({ ...i }));
+    }
+  }
+
   const browserApi = {
     windows: {
       async getCurrent() {
@@ -113,6 +178,9 @@ export function createTestPickerApi({
     browserApi,
     createdTabs,
     moveCalls,
+    createCalls,
+    updateCalls,
+    removeCalls,
     getIdentities: () => mutableIdentities.map((c) => ({ ...c })),
     getOpenOptionsCalls: () => openOptionsCalls,
   };

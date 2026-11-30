@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="../styles/tokens.css">
   <link rel="stylesheet" href="picker.css">
   <link rel="stylesheet" href="picker-list.css">
+  <link rel="stylesheet" href="picker-manage.css">
 </head>
 <body>
   <main class="picker">
@@ -23,38 +24,200 @@
       <span id="target-url-text" class="target-url-text"></span>
     </div>
 
-    <header class="search-header">
-      <label for="container-search" class="visually-hidden">Search containers</label>
-      <div class="search-field">
-        <svg class="search-icon" aria-hidden="true" viewBox="0 0 16 16" fill="none">
-          <circle cx="7" cy="7" r="4.75" stroke="currentColor" stroke-width="1.5" />
-          <path d="M10.5 10.5L13.75 13.75" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-        </svg>
-        <input
-          id="container-search"
-          class="search-input"
-          type="search"
-          role="combobox"
-          aria-autocomplete="list"
-          aria-expanded="true"
-          aria-controls="container-list"
-          autocomplete="off"
-          spellcheck="false"
-          placeholder="Search containers…"
-          autofocus
+    <div id="picker-view" class="picker-view">
+      <header id="picker-header" class="picker-header">
+        <button
+          id="manage-containers"
+          class="header-button"
+          type="button"
+          title="Add, edit, or delete containers"
         >
-      </div>
-    </header>
+          <svg class="header-button-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path
+              d="M2.5 4.5H13.5M2.5 8H13.5M2.5 11.5H13.5"
+              stroke="currentColor"
+              stroke-width="1.25"
+              stroke-linecap="round"
+            />
+            <circle cx="5.5" cy="4.5" r="1.4" fill="var(--surface-footer)" stroke="currentColor" stroke-width="1.2" />
+            <circle cx="10.5" cy="8" r="1.4" fill="var(--surface-footer)" stroke="currentColor" stroke-width="1.2" />
+            <circle cx="6.5" cy="11.5" r="1.4" fill="var(--surface-footer)" stroke="currentColor" stroke-width="1.2" />
+          </svg>
+          <span>Manage containers</span>
+        </button>
+        <button
+          id="regroup-tabs"
+          class="header-button regroup-button"
+          type="button"
+          hidden
+          title="Re-sort and regroup container tabs in this window"
+        >
+          <svg class="header-button-icon regroup-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <rect x="2" y="3" width="5" height="4" rx="1" stroke="currentColor" stroke-width="1.25" />
+            <rect x="9" y="3" width="5" height="4" rx="1" stroke="currentColor" stroke-width="1.25" />
+            <rect x="2" y="9" width="12" height="4" rx="1" stroke="currentColor" stroke-width="1.25" />
+          </svg>
+          <span>Regroup</span>
+        </button>
+      </header>
 
-    <div class="list-wrapper">
-      <ul
-        id="container-list"
-        class="container-list"
-        role="listbox"
-        aria-label="Containers"
-      ></ul>
-      <p id="empty-state" class="empty-state" hidden>No matching containers</p>
+      <search class="search-header">
+        <label for="container-search" class="visually-hidden">Search containers</label>
+        <div class="search-field">
+          <svg class="search-icon" aria-hidden="true" viewBox="0 0 16 16" fill="none">
+            <circle cx="7" cy="7" r="4.75" stroke="currentColor" stroke-width="1.5" />
+            <path d="M10.5 10.5L13.75 13.75" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+          </svg>
+          <input
+            id="container-search"
+            class="search-input"
+            type="search"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded="true"
+            aria-controls="container-list"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="Search containers…"
+            autofocus
+          >
+        </div>
+      </search>
+
+      <div class="list-wrapper">
+        <ul
+          id="container-list"
+          class="container-list"
+          role="listbox"
+          aria-label="Containers"
+        ></ul>
+        <p id="empty-state" class="empty-state" hidden>No matching containers</p>
+      </div>
+
+      <footer class="picker-footer">
+        <button
+          id="extension-toggle"
+          class="extension-toggle"
+          type="button"
+          role="switch"
+          aria-checked="true"
+          title="Pause advanced features (new tabs, external links &amp; container groups)"
+        >
+          <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+          <span class="toggle-label">Advanced features</span>
+        </button>
+        <div class="footer-actions">
+          <button
+            id="open-settings"
+            class="settings-button"
+            type="button"
+            title="Extension settings"
+            aria-label="Extension settings"
+          >
+            <svg class="settings-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path
+                d="M7 1.5H9L9.9 3.4L11.9 2.7L13.3 4.1L12.6 6.1L14.5 7V9L12.6 9.9L13.3 11.9L11.9 13.3L9.9 12.6L9 14.5H7L6.1 12.6L4.1 13.3L2.7 11.9L3.4 9.9L1.5 9V7L3.4 6.1L2.7 4.1L4.1 2.7L6.1 3.4Z"
+                stroke="currentColor"
+                stroke-width="1.25"
+                stroke-linejoin="round"
+              />
+              <circle cx="8" cy="8" r="2.2" stroke="currentColor" stroke-width="1.25" />
+            </svg>
+          </button>
+        </div>
+      </footer>
     </div>
+
+    <section id="manage-view" class="manage-view" aria-labelledby="manage-view-title" hidden>
+      <header class="manage-header">
+        <button
+          id="manage-back"
+          class="manage-back-button"
+          type="button"
+          title="Back"
+          aria-label="Back"
+        >
+          <svg class="manage-back-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path
+              d="M10 3.5L5.5 8L10 12.5"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </button>
+        <h1 id="manage-view-title" class="manage-title" tabindex="-1">Manage containers</h1>
+        <button
+          id="manage-add"
+          class="header-button manage-add-button"
+          type="button"
+          title="New container"
+        >
+          <svg class="header-button-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M8 3.25V12.75M3.25 8H12.75" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+          </svg>
+          <span>New</span>
+        </button>
+      </header>
+
+      <div id="manage-list-panel" class="manage-list-panel">
+        <div class="manage-list-wrapper">
+          <ul
+            id="manage-container-list"
+            class="manage-container-list"
+            aria-label="Custom containers"
+          ></ul>
+          <p id="manage-empty-state" class="empty-state" hidden>
+            No custom containers yet. Select New to create one.
+          </p>
+        </div>
+      </div>
+
+      <form id="manage-form" class="manage-form" aria-labelledby="manage-view-title" novalidate hidden>
+        <div id="manage-preview" class="manage-preview" aria-hidden="true"></div>
+
+        <div class="manage-field">
+          <label for="manage-name-input" class="manage-label">Name</label>
+          <input
+            id="manage-name-input"
+            class="manage-input"
+            name="container-name"
+            type="text"
+            maxlength="64"
+            autocomplete="off"
+            spellcheck="false"
+            aria-describedby="manage-name-error"
+            required
+          >
+          <p id="manage-name-error" class="manage-field-error" role="alert" hidden></p>
+        </div>
+
+        <fieldset class="manage-fieldset">
+          <legend class="manage-label">Color</legend>
+          <div id="manage-color-group" class="color-swatch-grid"></div>
+        </fieldset>
+
+        <fieldset class="manage-fieldset">
+          <legend class="manage-label">Icon</legend>
+          <div id="manage-icon-group" class="icon-swatch-grid"></div>
+        </fieldset>
+
+        <div class="manage-form-actions">
+          <button id="manage-form-cancel" class="manage-btn manage-btn--secondary" type="button">Cancel</button>
+          <button id="manage-form-submit" class="manage-btn manage-btn--primary" type="submit">Add container</button>
+        </div>
+      </form>
+
+      <div id="manage-delete-panel" class="manage-delete-panel" hidden>
+        <div id="manage-delete-preview" class="manage-preview" aria-hidden="true"></div>
+        <p id="manage-delete-message" class="manage-delete-message"></p>
+        <div class="manage-form-actions">
+          <button id="manage-delete-cancel" class="manage-btn manage-btn--secondary" type="button">Cancel</button>
+          <button id="manage-delete-confirm" class="manage-btn manage-btn--danger" type="button">Delete container</button>
+        </div>
+      </div>
+    </section>
 
     <p id="picker-error" class="picker-error" hidden></p>
 
@@ -64,53 +227,6 @@
       aria-live="polite"
       aria-atomic="true"
     ></div>
-
-    <footer class="picker-footer">
-      <button
-        id="extension-toggle"
-        class="extension-toggle"
-        type="button"
-        role="switch"
-        aria-checked="true"
-        title="Pause advanced features (new tabs, external links &amp; container groups)"
-      >
-        <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
-        <span class="toggle-label">Advanced features</span>
-      </button>
-      <div class="footer-actions">
-        <button
-          id="regroup-tabs"
-          class="regroup-button"
-          type="button"
-          hidden
-          title="Re-sort and regroup container tabs in this window"
-        >
-          <svg class="regroup-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            <rect x="2" y="3" width="5" height="4" rx="1" stroke="currentColor" stroke-width="1.25" />
-            <rect x="9" y="3" width="5" height="4" rx="1" stroke="currentColor" stroke-width="1.25" />
-            <rect x="2" y="9" width="12" height="4" rx="1" stroke="currentColor" stroke-width="1.25" />
-          </svg>
-          <span>Regroup</span>
-        </button>
-        <button
-          id="open-settings"
-          class="settings-button"
-          type="button"
-          title="Extension settings"
-          aria-label="Extension settings"
-        >
-          <svg class="settings-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            <path
-              d="M7 1.5H9L9.9 3.4L11.9 2.7L13.3 4.1L12.6 6.1L14.5 7V9L12.6 9.9L13.3 11.9L11.9 13.3L9.9 12.6L9 14.5H7L6.1 12.6L4.1 13.3L2.7 11.9L3.4 9.9L1.5 9V7L3.4 6.1L2.7 4.1L4.1 2.7L6.1 3.4Z"
-              stroke="currentColor"
-              stroke-width="1.25"
-              stroke-linejoin="round"
-            />
-            <circle cx="8" cy="8" r="2.2" stroke="currentColor" stroke-width="1.25" />
-          </svg>
-        </button>
-      </div>
-    </footer>
   </main>
 
   <script type="module" src="picker.js"></script>

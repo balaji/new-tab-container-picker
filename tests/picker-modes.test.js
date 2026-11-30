@@ -55,6 +55,8 @@ test("unavailable states (private window and disabled containers) display notice
   assert.equal(privDom.win.closed, false);
   assert.equal(privDom.searchInput.disabled, true);
   assert.equal(privDom.emptyStateEl.hidden, false);
+  assert.equal(privDom.manageBtn.hidden, true);
+  assert.equal(privDom.pickerHeader.hidden, true);
   assert.equal(
     privDom.emptyStateEl.textContent,
     UNAVAILABLE_MESSAGES["private-window"]
@@ -78,6 +80,8 @@ test("unavailable states (private window and disabled containers) display notice
   assert.equal(disDom.win.closed, false);
   assert.equal(disDom.searchInput.disabled, true);
   assert.equal(disDom.emptyStateEl.hidden, false);
+  assert.equal(disDom.manageBtn.hidden, true);
+  assert.equal(disDom.pickerHeader.hidden, true);
   assert.equal(
     disDom.emptyStateEl.textContent,
     UNAVAILABLE_MESSAGES["containers-disabled"]
@@ -414,7 +418,8 @@ test("storage.onChanged for autoOpenSingleMatch toggles shortcut key badges live
 });
 
 test("regroup button visibility tracks groupTabsByContainer + extensionEnabled and triggers regroup message", async () => {
-  const { doc, win, regroupBtn, toggleBtn } = createPickerFakeDom();
+  const { doc, win, pickerHeader, manageBtn, regroupBtn, toggleBtn } =
+    createPickerFakeDom();
   const { browserApi } = createTestPickerApi();
   const store = { extensionEnabled: true, groupTabsByContainer: false };
   const sentMessages = [];
@@ -436,6 +441,8 @@ test("regroup button visibility tracks groupTabsByContainer + extensionEnabled a
 
   const ctrl = await createPickerController({ browserApi, doc, win });
   await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(manageBtn.hidden, false);
+  assert.equal(pickerHeader.hidden, false);
   assert.equal(regroupBtn.hidden, true);
 
   // Enabling groupTabsByContainer reveals Regroup

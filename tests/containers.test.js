@@ -1,12 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  createContainerIdentity,
+  createDefaultContainer,
+  DEFAULT_CONTAINER_COLORS,
+  DEFAULT_CONTAINER_ICONS,
   DEFAULT_COOKIE_STORE_ID,
   getAvailableContainers,
+  getSupportedContainerOptions,
   mapContainerColorToTabGroupColor,
   moveContainerPosition,
+  removeContainerIdentity,
   reorderContainersList,
   sanitizeColorCode,
+  updateContainerIdentity,
 } from "../src/lib/containers.js";
 
 test("mapContainerColorToTabGroupColor maps all Firefox container colors to tabGroups colors", () => {
@@ -189,4 +196,195 @@ test("moveContainerPosition validates arguments, handles unsupported APIs, and w
     },
   };
   assert.deepEqual(await moveContainerPosition(failApi, "c1", 1), { ok: false });
+});
+
+test("Firefox 153+ color aliases and createDefaultContainer work cleanly", () => {
+  assert.equal(mapContainerColorToTabGroupColor("cyan"), "cyan");
+  assert.equal(mapContainerColorToTabGroupColor("gray"), "grey");
+  assert.equal(mapContainerColorToTabGroupColor("violet"), "purple");
+  assert.equal(sanitizeColorCode(null, "cyan"), "#00c79a");
+  assert.equal(sanitizeColorCode(null, "gray"), "#8f8f9d");
+  assert.equal(sanitizeColorCode(null, "violet"), "#af51f5");
+
+  assert.deepEqual(createDefaultContainer(), {
+    cookieStoreId: DEFAULT_COOKIE_STORE_ID,
+    name: "Default",
+    color: "transparent",
+    colorCode: null,
+    icon: null,
+    iconUrl: null,
+    isDefault: true,
+  });
+});
+
+test("getSupportedContainerOptions uses native Firefox APIs when present and falls back safely", async () => {
+  assert.deepEqual(await getSupportedContainerOptions(undefined), {
+    colors: DEFAULT_CONTAINER_COLORS,
+    icons: DEFAULT_CONTAINER_ICONS,
+  });
+
+  const throwingApi = {
+    async getSupportedColors() {
+      throw new Error("disabled");
+    },
+    async getSupportedIcons() {
+      return [];
+    },
+  };
+  assert.deepEqual(await getSupportedContainerOptions(throwingApi), {
+    colors: DEFAULT_CONTAINER_COLORS,
+    icons: DEFAULT_CONTAINER_ICONS,
+  });
+
+  const nativeApi = {
+    async getSupportedColors() {
+      return [
+        { color: "cyan", colorCode: "#00c79a" },
+        { color: "gray", colorCode: "invalid" },
+      ];
+    },
+    async getSupportedIcons() {
+      return [
+        { icon: "briefcase", iconUrl: "resource://usercontext-content/briefcase.svg" },
+        { icon: "cart", iconUrl: "javascript:alert(1)" },
+      ];
+    },
+  };
+  const custom = await getSupportedContainerOptions(nativeApi);
+  assert.deepEqual(custom.colors, [
+    { color: "cyan", colorCode: "#00c79a", label: "Cyan" },
+    { color: "gray", colorCode: "#8f8f9d", label: "Gray" },
+  ]);
+  assert.deepEqual(custom.icons, [
+    {
+      icon: "briefcase",
+      iconUrl: "resource://usercontext-content/briefcase.svg",
+      label: "Briefcase",
+    },
+    {
+      icon: "cart",
+      iconUrl: "resource://usercontext-content/cart.svg",
+      label: "Cart",
+    },
+  ]);
+});
+
+test("createContainerIdentity, updateContainerIdentity, and removeContainerIdentity validate and wrap errors", async () => {
+  assert.deepEqual(await createContainerIdentity(undefined, { name: "X" }), {
+    ok: false,
+    unsupported: true,
+  });
+  assert.deepEqual(await updateContainerIdentity(undefined, "c1", { name: "X" }), {
+    ok: false,
+    unsupported: true,
+  });
+  assert.deepEqual(await removeContainerIdentity(undefined, "c1"), {
+    ok: false,
+    unsupported: true,
+  });
+
+  const calls = [];
+  const api = {
+    async create(details) {
+      calls.push(["create", details]);
+      return {
+        cookieStoreId: "firefox-container-9",
+        name: details.name,
+        color: details.color,
+        colorCode: "#37adff",
+        icon: details.icon,
+        iconUrl: "resource://usercontext-content/briefcase.svg",
+      };
+    },
+    async update(id, details) {
+      calls.push(["update", id, details]);
+      return {
+        cookieStoreId: id,
+        name: details.name,
+        color: details.color,
+        colorCode: "#ff9f00",
+        icon: details.icon,
+        iconUrl: "resource://usercontext-content/cart.svg",
+      };
+    },
+    async remove(id) {
+      calls.push(["remove", id]);
+      return { cookieStoreId: id };
+    },
+  };
+
+  assert.deepEqual(
+    await createContainerIdentity(api, { name: "   ", color: "blue", icon: "cart" }),
+    { ok: false }
+  );
+  assert.deepEqual(
+    await updateContainerIdentity(api, DEFAULT_COOKIE_STORE_ID, {
+      name: "Nope",
+      color: "blue",
+      icon: "cart",
+    }),
+    { ok: false }
+  );
+  assert.deepEqual(await removeContainerIdentity(api, DEFAULT_COOKIE_STORE_ID), {
+    ok: false,
+  });
+
+  const created = await createContainerIdentity(api, {
+    name: "  Research  ",
+    color: "blue",
+    icon: "briefcase",
+  });
+  assert.equal(created.ok, true);
+  assert.equal(created.container.name, "Research");
+  assert.equal(created.container.isDefault, false);
+
+  const updated = await updateContainerIdentity(api, "firefox-container-9", {
+    name: "  Reading  ",
+    color: "orange",
+    icon: "cart",
+  });
+  assert.equal(updated.ok, true);
+  assert.equal(updated.container.name, "Reading");
+
+  assert.deepEqual(await removeContainerIdentity(api, "firefox-container-9"), {
+    ok: true,
+  });
+  assert.deepEqual(calls, [
+    ["create", { name: "Research", color: "blue", icon: "briefcase" }],
+    [
+      "update",
+      "firefox-container-9",
+      { name: "Reading", color: "orange", icon: "cart" },
+    ],
+    ["remove", "firefox-container-9"],
+  ]);
+
+  const throwingApi = {
+    create: async () => {
+      throw new Error("boom");
+    },
+    update: async () => {
+      throw new Error("boom");
+    },
+    remove: async () => {
+      throw new Error("boom");
+    },
+  };
+  assert.deepEqual(
+    await createContainerIdentity(throwingApi, {
+      name: "A",
+      color: "blue",
+      icon: "cart",
+    }),
+    { ok: false }
+  );
+  assert.deepEqual(
+    await updateContainerIdentity(throwingApi, "c1", {
+      name: "A",
+      color: "blue",
+      icon: "cart",
+    }),
+    { ok: false }
+  );
+  assert.deepEqual(await removeContainerIdentity(throwingApi, "c1"), { ok: false });
 });

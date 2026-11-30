@@ -6,6 +6,9 @@
  *   settingsBtn?: HTMLElement | null,
  *   toggleBtn?: HTMLElement | null,
  *   regroupBtn?: HTMLElement | null,
+ *   manageBtn?: HTMLElement | null,
+ *   isSuspended?: () => boolean,
+ *   onEscapeSuspended?: () => boolean,
  *   focusSearchInput: () => void,
  *   getItemCount: () => number,
  *   onMove?: (delta: number) => void,
@@ -23,6 +26,9 @@ export function createKeyboardHandler({
   settingsBtn,
   toggleBtn,
   regroupBtn,
+  manageBtn,
+  isSuspended,
+  onEscapeSuspended,
   focusSearchInput,
   getItemCount,
   onMove,
@@ -33,6 +39,13 @@ export function createKeyboardHandler({
   onCancel,
 }) {
   return function handleKeyDown(event) {
+    if (isSuspended?.()) {
+      if (event.key === "Escape" && !event.isComposing && onEscapeSuspended?.()) {
+        event.preventDefault();
+      }
+      return;
+    }
+
     if (event.key === "Escape") {
       event.preventDefault();
       if (onCancelDrag?.()) {
@@ -42,11 +55,11 @@ export function createKeyboardHandler({
       return;
     }
 
-    // Footer buttons (settings, on/off switch, regroup) handle Enter/Space natively.
-    const isSettingsFocused = [settingsBtn, toggleBtn, regroupBtn].some(
+    // Header and footer buttons handle Enter/Space natively.
+    const isActionFocused = [settingsBtn, toggleBtn, regroupBtn, manageBtn].some(
       (el) => Boolean(el) && doc.activeElement === el
     );
-    if (isSettingsFocused && (event.key === "Enter" || event.key === " ")) {
+    if (isActionFocused && (event.key === "Enter" || event.key === " ")) {
       return;
     }
 
@@ -67,7 +80,7 @@ export function createKeyboardHandler({
       (event.ctrlKey && event.key.toLowerCase() === "n")
     ) {
       event.preventDefault();
-      if (isSettingsFocused) {
+      if (isActionFocused) {
         focusSearchInput();
       }
       onMove?.(1);
@@ -76,7 +89,7 @@ export function createKeyboardHandler({
 
     if (event.key === "ArrowUp" || (event.ctrlKey && event.key.toLowerCase() === "p")) {
       event.preventDefault();
-      if (isSettingsFocused) {
+      if (isActionFocused) {
         focusSearchInput();
       }
       onMove?.(-1);

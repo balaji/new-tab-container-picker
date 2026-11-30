@@ -1,11 +1,18 @@
 import {
+  createContainerIdentity,
+  createDefaultContainer,
+  DEFAULT_CONTAINER_COLORS,
+  DEFAULT_CONTAINER_ICONS,
   DEFAULT_COOKIE_STORE_ID,
   getAvailableContainers,
+  getSupportedContainerOptions,
   moveContainerPosition,
+  removeContainerIdentity,
+  updateContainerIdentity,
 } from "../lib/containers.js";
 import { loadSettings } from "../lib/settings.js";
 import { parseHttpUrl } from "../lib/tab-detection.js";
-import { PREVIEW_CONTAINERS } from "./preview-data.js";
+import { createPreviewContainerStore } from "./preview-data.js";
 
 export const OPEN_TAB_ERROR_MESSAGE =
   "Couldn\u2019t open the tab. Try again or choose another container.";
@@ -37,9 +44,15 @@ export function createPickerClient({
     !browserApi?.contextualIdentities && params.get("preview") === "1";
   const canReorder =
     isPreviewMode || typeof browserApi?.contextualIdentities?.move === "function";
+  const canManage =
+    isPreviewMode ||
+    (typeof browserApi?.contextualIdentities?.create === "function" &&
+      typeof browserApi?.contextualIdentities?.update === "function" &&
+      typeof browserApi?.contextualIdentities?.remove === "function");
 
   let settled = false;
   let reorderQueue = Promise.resolve();
+  const previewStore = isPreviewMode ? createPreviewContainerStore() : null;
 
   /**
    * Re-enable the picker after a failed tab creation and surface the error.
@@ -160,7 +173,7 @@ export function createPickerClient({
   async function loadState() {
     if (isPreviewMode) {
       return {
-        containers: PREVIEW_CONTAINERS.slice(),
+        containers: previewStore.list(),
         autoOpenSingleMatch: params.get("autoOpen") === "1",
         groupTabsByContainer: params.get("groupTabs") === "1",
         extensionEnabled: true,
@@ -398,23 +411,70 @@ export function createPickerClient({
   }
 
   /**
-   * Re-query the current container list from Firefox (or preview fixtures) for rollback.
+   * Re-query the current container list from Firefox (or preview fixtures).
+   * @param {{ allowEmpty?: boolean }} [options]
    * @returns {Promise<Array<object> | null>}
    */
-  async function reloadContainers() {
+  async function reloadContainers({ allowEmpty = false } = {}) {
     if (isPreviewMode) {
-      return PREVIEW_CONTAINERS.slice();
+      return previewStore.list();
     }
     const { enabled, containers } = await getAvailableContainers(
       browserApi?.contextualIdentities
     );
-    return enabled ? containers : null;
+    if (enabled) {
+      return containers;
+    }
+    if (allowEmpty && typeof browserApi?.contextualIdentities?.query === "function") {
+      try {
+        const raw = await browserApi.contextualIdentities.query({});
+        if (Array.isArray(raw) && raw.length === 0) {
+          return [createDefaultContainer()];
+        }
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  function getContainerOptions() {
+    if (isPreviewMode) {
+      return Promise.resolve({
+        colors: DEFAULT_CONTAINER_COLORS,
+        icons: DEFAULT_CONTAINER_ICONS,
+      });
+    }
+    return getSupportedContainerOptions(browserApi?.contextualIdentities);
+  }
+
+  function createContainer(details) {
+    return isPreviewMode
+      ? Promise.resolve(previewStore.create(details))
+      : createContainerIdentity(browserApi?.contextualIdentities, details);
+  }
+
+  function updateContainer(cookieStoreId, details) {
+    return isPreviewMode
+      ? Promise.resolve(previewStore.update(cookieStoreId, details))
+      : updateContainerIdentity(
+          browserApi?.contextualIdentities,
+          cookieStoreId,
+          details
+        );
+  }
+
+  function removeContainer(cookieStoreId) {
+    return isPreviewMode
+      ? Promise.resolve(previewStore.remove(cookieStoreId))
+      : removeContainerIdentity(browserApi?.contextualIdentities, cookieStoreId);
   }
 
   return {
     isInTabMode,
     isPreviewMode,
     canReorder,
+    canManage,
     targetUrl,
     isSettled: () => settled,
     loadState,
@@ -424,5 +484,9 @@ export function createPickerClient({
     regroupCurrentWindow,
     reorderContainer,
     reloadContainers,
+    getContainerOptions,
+    createContainer,
+    updateContainer,
+    removeContainer,
   };
 }

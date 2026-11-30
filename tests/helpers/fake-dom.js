@@ -339,6 +339,10 @@ export function createPickerFakeDom(search = "") {
   settingsBtn.id = "open-settings";
   const toggleBtn = new FakeElement("button", doc);
   toggleBtn.id = "extension-toggle";
+  const pickerHeader = new FakeElement("header", doc);
+  pickerHeader.id = "picker-header";
+  const manageBtn = new FakeElement("button", doc);
+  manageBtn.id = "manage-containers";
   const regroupBtn = new FakeElement("button", doc);
   regroupBtn.id = "regroup-tabs";
   regroupBtn.hidden = true;
@@ -358,6 +362,8 @@ export function createPickerFakeDom(search = "") {
     ["status-announcer", announcerEl],
     ["open-settings", settingsBtn],
     ["extension-toggle", toggleBtn],
+    ["picker-header", pickerHeader],
+    ["manage-containers", manageBtn],
     ["regroup-tabs", regroupBtn],
     ["target-url-banner", targetUrlBanner],
     ["target-url-text", targetUrlText],
@@ -405,6 +411,8 @@ export function createPickerFakeDom(search = "") {
     announcerEl,
     settingsBtn,
     toggleBtn,
+    pickerHeader,
+    manageBtn,
     regroupBtn,
     errorEl,
   };

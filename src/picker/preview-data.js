@@ -1,3 +1,5 @@
+import { sanitizeColorCode } from "../lib/containers.js";
+
 export const PREVIEW_CONTAINERS = [
   {
     cookieStoreId: "firefox-container-1",
@@ -45,3 +47,63 @@ export const PREVIEW_CONTAINERS = [
     isDefault: true,
   },
 ];
+
+/**
+ * Create an in-memory container store for ?preview=1 CRUD testing.
+ */
+export function createPreviewContainerStore() {
+  let containers = PREVIEW_CONTAINERS.map((c) => ({ ...c }));
+  let nextId = 100;
+
+  return {
+    list: () => containers.map((c) => ({ ...c })),
+    create(details) {
+      const name = typeof details?.name === "string" ? details.name.trim() : "";
+      if (!name || !details?.color || !details?.icon) {
+        return { ok: false };
+      }
+      nextId += 1;
+      const created = {
+        cookieStoreId: `firefox-container-${nextId}`,
+        name,
+        color: details.color,
+        colorCode: sanitizeColorCode(null, details.color),
+        icon: details.icon,
+        iconUrl: null,
+        isDefault: false,
+      };
+      const defaultIdx = containers.findIndex((c) => c.isDefault);
+      if (defaultIdx >= 0) {
+        containers.splice(defaultIdx, 0, created);
+      } else {
+        containers.push(created);
+      }
+      return { ok: true, container: { ...created } };
+    },
+    update(cookieStoreId, details) {
+      const name = typeof details?.name === "string" ? details.name.trim() : "";
+      const idx = containers.findIndex(
+        (c) => c.cookieStoreId === cookieStoreId && !c.isDefault
+      );
+      if (idx < 0 || !name || !details?.color || !details?.icon) {
+        return { ok: false };
+      }
+      const updated = {
+        ...containers[idx],
+        name,
+        color: details.color,
+        colorCode: sanitizeColorCode(null, details.color),
+        icon: details.icon,
+      };
+      containers[idx] = updated;
+      return { ok: true, container: { ...updated } };
+    },
+    remove(cookieStoreId) {
+      const before = containers.length;
+      containers = containers.filter(
+        (c) => c.cookieStoreId !== cookieStoreId || c.isDefault
+      );
+      return { ok: containers.length < before };
+    },
+  };
+}

@@ -1,0 +1,118 @@
+import { createPickerFakeDom, FakeElement } from "./fake-dom.js";
+
+/**
+ * Extend createPickerFakeDom with all inline Manage Containers view elements.
+ * @param {string} [search]
+ */
+export function createManagePickerFakeDom(search = "") {
+  const base = createPickerFakeDom(search);
+  const { doc } = base;
+
+  const pickerView = new FakeElement("div", doc);
+  pickerView.id = "picker-view";
+  const manageView = new FakeElement("section", doc);
+  manageView.id = "manage-view";
+  manageView.hidden = true;
+
+  const manageBackBtn = new FakeElement("button", doc);
+  manageBackBtn.id = "manage-back";
+  const manageTitleEl = new FakeElement("h1", doc);
+  manageTitleEl.id = "manage-view-title";
+  const manageAddBtn = new FakeElement("button", doc);
+  manageAddBtn.id = "manage-add";
+
+  const manageListPanel = new FakeElement("div", doc);
+  manageListPanel.id = "manage-list-panel";
+  const manageListEl = new FakeElement("ul", doc);
+  manageListEl.id = "manage-container-list";
+  const origReplace = manageListEl.replaceChildren.bind(manageListEl);
+  manageListEl.replaceChildren = (fragment) => {
+    origReplace(...(fragment.children ?? [fragment]));
+  };
+  const manageEmptyEl = new FakeElement("p", doc);
+  manageEmptyEl.id = "manage-empty-state";
+  manageEmptyEl.hidden = true;
+
+  const manageForm = new FakeElement("form", doc);
+  manageForm.id = "manage-form";
+  manageForm.hidden = true;
+  const managePreviewEl = new FakeElement("div", doc);
+  managePreviewEl.id = "manage-preview";
+  const manageNameInput = new FakeElement("input", doc);
+  manageNameInput.id = "manage-name-input";
+  const manageNameErrorEl = new FakeElement("p", doc);
+  manageNameErrorEl.id = "manage-name-error";
+  manageNameErrorEl.hidden = true;
+  const manageColorGroup = new FakeElement("div", doc);
+  manageColorGroup.id = "manage-color-group";
+  const manageIconGroup = new FakeElement("div", doc);
+  manageIconGroup.id = "manage-icon-group";
+  const manageFormCancelBtn = new FakeElement("button", doc);
+  manageFormCancelBtn.id = "manage-form-cancel";
+  const manageFormSubmitBtn = new FakeElement("button", doc);
+  manageFormSubmitBtn.id = "manage-form-submit";
+
+  const manageDeletePanel = new FakeElement("div", doc);
+  manageDeletePanel.id = "manage-delete-panel";
+  manageDeletePanel.hidden = true;
+  const manageDeletePreview = new FakeElement("div", doc);
+  manageDeletePreview.id = "manage-delete-preview";
+  const manageDeleteMessage = new FakeElement("p", doc);
+  manageDeleteMessage.id = "manage-delete-message";
+  const manageDeleteCancelBtn = new FakeElement("button", doc);
+  manageDeleteCancelBtn.id = "manage-delete-cancel";
+  const manageDeleteConfirmBtn = new FakeElement("button", doc);
+  manageDeleteConfirmBtn.id = "manage-delete-confirm";
+
+  const manageElements = new Map([
+    ["picker-view", pickerView],
+    ["manage-view", manageView],
+    ["manage-back", manageBackBtn],
+    ["manage-view-title", manageTitleEl],
+    ["manage-add", manageAddBtn],
+    ["manage-list-panel", manageListPanel],
+    ["manage-container-list", manageListEl],
+    ["manage-empty-state", manageEmptyEl],
+    ["manage-form", manageForm],
+    ["manage-preview", managePreviewEl],
+    ["manage-name-input", manageNameInput],
+    ["manage-name-error", manageNameErrorEl],
+    ["manage-color-group", manageColorGroup],
+    ["manage-icon-group", manageIconGroup],
+    ["manage-form-cancel", manageFormCancelBtn],
+    ["manage-form-submit", manageFormSubmitBtn],
+    ["manage-delete-panel", manageDeletePanel],
+    ["manage-delete-preview", manageDeletePreview],
+    ["manage-delete-message", manageDeleteMessage],
+    ["manage-delete-cancel", manageDeleteCancelBtn],
+    ["manage-delete-confirm", manageDeleteConfirmBtn],
+  ]);
+
+  const baseGetById = doc.getElementById;
+  doc.getElementById = (id) => manageElements.get(id) ?? baseGetById(id);
+
+  return {
+    ...base,
+    pickerView,
+    manageView,
+    manageBackBtn,
+    manageTitleEl,
+    manageAddBtn,
+    manageListPanel,
+    manageListEl,
+    manageEmptyEl,
+    manageForm,
+    managePreviewEl,
+    manageNameInput,
+    manageNameErrorEl,
+    manageColorGroup,
+    manageIconGroup,
+    manageFormCancelBtn,
+    manageFormSubmitBtn,
+    manageDeletePanel,
+    manageDeletePreview,
+    manageDeleteMessage,
+    manageDeleteCancelBtn,
+    manageDeleteConfirmBtn,
+  };
+}

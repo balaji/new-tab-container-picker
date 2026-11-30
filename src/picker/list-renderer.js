@@ -1,6 +1,9 @@
-import { DEFAULT_COOKIE_STORE_ID } from "../lib/containers.js";
+import {
+  DEFAULT_COOKIE_STORE_ID,
+  SAFE_CONTAINER_ICON_URL_RE,
+} from "../lib/containers.js";
 
-export const SAFE_ICON_URL_RE = /^resource:\/\/usercontext-content\/[a-z0-9_-]+\.svg$/i;
+export const SAFE_ICON_URL_RE = SAFE_CONTAINER_ICON_URL_RE;
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 

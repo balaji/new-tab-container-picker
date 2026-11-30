@@ -20,6 +20,7 @@ test("createKeyboardHandler handles navigation, confirmation, escape, settings f
   const searchInput = { value: "" };
   const settingsBtn = {};
   const regroupBtn = {};
+  const manageBtn = {};
   const doc = { activeElement: searchInput };
 
   const events = [];
@@ -27,12 +28,19 @@ test("createKeyboardHandler handles navigation, confirmation, escape, settings f
   let itemCount = 3;
   let activeDrag = false;
   let canReorder = true;
+  let suspended = false;
 
   const handleKeyDown = createKeyboardHandler({
     doc,
     searchInput,
     settingsBtn,
     regroupBtn,
+    manageBtn,
+    isSuspended: () => suspended,
+    onEscapeSuspended: () => {
+      events.push(["escape-suspended"]);
+      return true;
+    },
     focusSearchInput: () => {
       focusCalls += 1;
       doc.activeElement = searchInput;
@@ -132,6 +140,28 @@ test("createKeyboardHandler handles navigation, confirmation, escape, settings f
   assert.equal(focusCalls, 3);
   assert.equal(doc.activeElement, searchInput);
 
+  // Manage containers button focused: Enter/Space pass through, ArrowDown refocuses searchInput
+  doc.activeElement = manageBtn;
+  const manageEnter = makeKeyEvent("Enter");
+  const manageSpace = makeKeyEvent(" ");
+  handleKeyDown(manageEnter);
+  handleKeyDown(manageSpace);
+  assert.equal(manageEnter.prevented, false);
+  assert.equal(manageSpace.prevented, false);
+  handleKeyDown(makeKeyEvent("ArrowDown"));
+  assert.equal(focusCalls, 4);
+  assert.equal(doc.activeElement, searchInput);
+
+  // Suspended mode suppresses list shortcuts and routes non-composing Escape
+  suspended = true;
+  const suspendedDown = makeKeyEvent("ArrowDown");
+  handleKeyDown(suspendedDown);
+  assert.equal(suspendedDown.prevented, false);
+  const suspendedEsc = makeKeyEvent("Escape");
+  handleKeyDown(suspendedEsc);
+  assert.equal(suspendedEsc.prevented, true);
+  suspended = false;
+
   // Home/End no-op when itemCount === 0
   itemCount = 0;
   searchInput.value = "";
@@ -153,5 +183,7 @@ test("createKeyboardHandler handles navigation, confirmation, escape, settings f
     ["confirm"],
     ["move", 1],
     ["move", -1],
+    ["move", 1],
+    ["escape-suspended"],
   ]);
 });
