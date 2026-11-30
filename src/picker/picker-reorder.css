@@ -1,29 +1,9 @@
-.manage-container-list[data-drop="vertical"]::before,
-.manage-container-list[data-drop="vertical"]::after {
-  --drop-marker-color: var(--accent);
-  content: "";
-  position: fixed;
-  pointer-events: none;
-  z-index: 20;
-}
-
-.manage-container-list[data-drop="vertical"]::before {
-  left: calc(var(--drop-x, 0px) - 3px);
-  top: calc(var(--drop-y, 0px) - 3px);
-  width: 6px;
-  height: 6px;
-  border: 2px solid var(--drop-marker-color);
-  border-radius: 999px;
-  background-color: var(--surface-canvas);
-}
-
-.manage-container-list[data-drop="vertical"]::after {
-  left: calc(var(--drop-x, 0px) + 3px);
-  top: calc(var(--drop-y, 0px) - 1px);
-  width: max(0px, calc(var(--drop-w, 0px) - 3px));
-  height: 2px;
-  border-radius: 999px;
-  background-color: var(--drop-marker-color);
+.manage-container-list--dragging .manage-item:not(.manage-item--dragging) {
+  transition:
+    translate 180ms cubic-bezier(0.2, 0, 0, 1),
+    background-color 110ms ease,
+    border-color 110ms ease,
+    box-shadow 110ms ease;
 }
 
 .manage-drag-handle {
@@ -83,8 +63,11 @@
   z-index: 10;
   pointer-events: none;
   scale: 1.02;
-  opacity: 0.96;
-  box-shadow: 0 10px 24px light-dark(rgba(21, 20, 26, 0.18), rgba(0, 0, 0, 0.5));
+  opacity: 1;
+  border-color: color-mix(in oklab, var(--container-color) 42%, var(--surface-canvas));
+  box-shadow:
+    0 10px 24px light-dark(rgba(21, 20, 26, 0.18), rgba(0, 0, 0, 0.5)),
+    0 2px 6px light-dark(rgba(21, 20, 26, 0.1), rgba(0, 0, 0, 0.3));
 }
 
 .manage-item--settling {
@@ -106,7 +89,8 @@ html.is-dragging-container * {
 
 @media (prefers-reduced-motion: reduce) {
   .manage-item,
-  .manage-drag-handle {
+  .manage-drag-handle,
+  .manage-container-list--dragging .manage-item:not(.manage-item--dragging) {
     transition: none;
   }
 
@@ -116,11 +100,6 @@ html.is-dragging-container * {
 }
 
 @media (forced-colors: active) {
-  .manage-container-list[data-drop="vertical"]::before,
-  .manage-container-list[data-drop="vertical"]::after {
-    --drop-marker-color: Highlight;
-  }
-
   .manage-item--dragging {
     outline: 2px solid Highlight;
     box-shadow: none;

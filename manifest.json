@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "New Tab Container Picker",
-  "version": "1.1.5",
-  "description": "Choose a Firefox Multi-Account Container via a quick searchable popup — triggered by keyboard shortcut, toolbar button, or optionally on every new tab.",
+  "version": "1.1.6",
+  "description": "Open tabs in any Firefox Container via a fast, keyboard-searchable picker—from a shortcut, toolbar button, new tabs (Cmd/Ctrl+T), or external links. Optionally auto-group tabs by container and add, edit, reorder, or delete containers.",
   "icons": {
     "48": "icons/icon.svg",
     "96": "icons/icon.svg"
