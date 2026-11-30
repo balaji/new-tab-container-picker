@@ -1,3 +1,8 @@
+import {
+  findCustomShortcutMatch,
+  resolveContainerShortcuts,
+} from "./container-shortcuts.js";
+
 /**
  * Compute subsequence match span if all characters of query appear in target in order.
  * @param {string} targetLower
@@ -30,12 +35,14 @@ function matchSubsequence(targetLower, queryLower) {
 }
 
 /**
- * Filter and rank containers by exact, prefix, substring, then fuzzy subsequence match.
- * @param {Array<{ name?: string }>} containers
+ * Filter and rank containers by custom single-key shortcut, then exact, prefix,
+ * substring, then fuzzy subsequence match.
+ * @param {Array<{ cookieStoreId?: string, name?: string }>} containers
  * @param {string} query
+ * @param {Record<string, string> | Map<string, string> | null} [customShortcuts]
  * @returns {Array<object>}
  */
-export function filterContainers(containers, query) {
+export function filterContainers(containers, query, customShortcuts = null) {
   if (!Array.isArray(containers)) {
     return [];
   }
@@ -45,10 +52,20 @@ export function filterContainers(containers, query) {
     return containers.slice();
   }
 
+  const customMatch = findCustomShortcutMatch(
+    containers,
+    normalizedQuery,
+    customShortcuts
+  );
   const scored = [];
 
   for (let index = 0; index < containers.length; index += 1) {
     const item = containers[index];
+    if (customMatch && item === customMatch) {
+      scored.push({ item, rank: -1, tie1: 0, tie2: 0, index });
+      continue;
+    }
+
     const nameLower = String(item?.name ?? "").toLowerCase();
 
     if (nameLower === normalizedQuery) {
@@ -86,57 +103,15 @@ export function filterContainers(containers, query) {
   return scored.map((entry) => entry.item);
 }
 
-const ELIGIBLE_SHORTCUT_CHAR_RE = /^[\p{L}\p{N}]$/u;
-const COMBINING_MARK_START_RE = /^\p{M}/u;
-
 /**
- * Compute the first unique single-character search shortcut (letter or digit)
- * for each container. Typing that character alone matches only that container.
+ * Compute the merged single-character search shortcut (custom override or first unique
+ * unclaimed letter/digit) for each container.
  * @param {Array<{ cookieStoreId?: string, name?: string }>} containers
+ * @param {Record<string, string> | Map<string, string> | null} [customShortcuts]
  * @returns {Map<string, string>}
  */
-export function computeUniqueShortcutChars(containers) {
-  const result = new Map();
-  if (!Array.isArray(containers) || containers.length === 0) {
-    return result;
-  }
-
-  const containerCounts = new Map();
-  for (const item of containers) {
-    const nameLower = String(item?.name ?? "").toLowerCase();
-    const seen = new Set();
-    for (const ch of nameLower) {
-      seen.add(ch);
-    }
-    for (const ch of seen) {
-      containerCounts.set(ch, (containerCounts.get(ch) ?? 0) + 1);
-    }
-  }
-
-  for (const item of containers) {
-    const key = item?.cookieStoreId;
-    if (typeof key !== "string" || key.length === 0) {
-      continue;
-    }
-    const name = String(item?.name ?? "");
-    let offset = 0;
-    for (const ch of name) {
-      const len = ch.length;
-      if (
-        ELIGIBLE_SHORTCUT_CHAR_RE.test(ch) &&
-        !COMBINING_MARK_START_RE.test(name.slice(offset + len))
-      ) {
-        const lower = ch.toLowerCase();
-        if (lower.length === 1 && containerCounts.get(lower) === 1) {
-          result.set(key, lower);
-          break;
-        }
-      }
-      offset += len;
-    }
-  }
-
-  return result;
+export function computeUniqueShortcutChars(containers, customShortcuts = null) {
+  return resolveContainerShortcuts(containers, customShortcuts).merged;
 }
 
 /**

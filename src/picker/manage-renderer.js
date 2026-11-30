@@ -150,6 +150,22 @@ export function createDragHandleElement(doc, containerName, onPointerDown) {
   return handleEl;
 }
 
+function createShortcutBadgeElement(doc, shortcutChar, isCustom = false) {
+  if (typeof shortcutChar !== "string" || shortcutChar.length === 0) {
+    return null;
+  }
+  const lower = shortcutChar.toLowerCase();
+  const kbd = doc.createElement("kbd");
+  kbd.className = "container-shortcut-key";
+  kbd.setAttribute("aria-hidden", "true");
+  kbd.setAttribute(
+    "title",
+    isCustom ? `Custom shortcut: ${lower}` : `Auto shortcut: ${lower}`
+  );
+  kbd.textContent = lower;
+  return kbd;
+}
+
 /**
  * Render the list of custom containers inside the Manage Containers view.
  * @param {Document} doc
@@ -158,6 +174,8 @@ export function createDragHandleElement(doc, containerName, onPointerDown) {
  *   emptyEl: HTMLElement | null,
  *   containers: Array<object>,
  *   reorderable: boolean,
+ *   shortcutChars?: Map<string, string> | null,
+ *   customShortcutChars?: Map<string, string> | null,
  *   onEdit: (container: object, triggerEl: HTMLElement) => void,
  *   onDelete: (container: object, triggerEl: HTMLElement) => void,
  *   onHandlePointerDown?: (event: PointerEvent, itemEl: HTMLElement, handleEl: HTMLElement) => void,
@@ -165,7 +183,17 @@ export function createDragHandleElement(doc, containerName, onPointerDown) {
  */
 export function renderManageContainerList(
   doc,
-  { listEl, emptyEl, containers, reorderable, onEdit, onDelete, onHandlePointerDown }
+  {
+    listEl,
+    emptyEl,
+    containers,
+    reorderable,
+    shortcutChars = null,
+    customShortcutChars = null,
+    onEdit,
+    onDelete,
+    onHandlePointerDown,
+  }
 ) {
   if (!listEl) return;
   const customContainers = containers.filter((c) => !c.isDefault);
@@ -209,7 +237,16 @@ export function renderManageContainerList(
     });
 
     actionsEl.append(editBtn, deleteBtn);
-    li.append(createContainerIconElement(doc, container), nameEl, actionsEl);
+    const shortcutBadge = createShortcutBadgeElement(
+      doc,
+      shortcutChars?.get(container.cookieStoreId),
+      Boolean(customShortcutChars?.has(container.cookieStoreId))
+    );
+    li.append(createContainerIconElement(doc, container), nameEl);
+    if (shortcutBadge) {
+      li.append(shortcutBadge);
+    }
+    li.append(actionsEl);
     fragment.append(li);
   }
 
@@ -217,6 +254,70 @@ export function renderManageContainerList(
   const isEmpty = customContainers.length === 0;
   listEl.hidden = isEmpty;
   if (emptyEl) emptyEl.hidden = !isEmpty;
+}
+
+/**
+ * Render the pinned, non-reorderable, non-deletable Default container row
+ * inside Manage Containers so users can customize its shortcut key.
+ * @param {Document} doc
+ * @param {{
+ *   containerEl: HTMLElement | null,
+ *   defaultContainer: object | null | undefined,
+ *   shortcutChars?: Map<string, string> | null,
+ *   customShortcutChars?: Map<string, string> | null,
+ *   onEdit: (container: object, triggerEl: HTMLElement) => void,
+ * }} options
+ */
+export function renderManageDefaultRow(
+  doc,
+  {
+    containerEl,
+    defaultContainer,
+    shortcutChars = null,
+    customShortcutChars = null,
+    onEdit,
+  }
+) {
+  if (!containerEl) return;
+  if (!defaultContainer) {
+    containerEl.replaceChildren();
+    containerEl.hidden = true;
+    return;
+  }
+
+  const row = doc.createElement("div");
+  row.className = "manage-item manage-item--default";
+  row.dataset.cookieStoreId = defaultContainer.cookieStoreId;
+  row.dataset.containerName = String(defaultContainer.name ?? "Default");
+
+  const nameEl = doc.createElement("span");
+  nameEl.className = "manage-item-name";
+  nameEl.textContent = String(defaultContainer.name ?? "Default");
+
+  const shortcutBadge = createShortcutBadgeElement(
+    doc,
+    shortcutChars?.get(defaultContainer.cookieStoreId),
+    Boolean(customShortcutChars?.has(defaultContainer.cookieStoreId))
+  );
+
+  const actionsEl = doc.createElement("div");
+  actionsEl.className = "manage-item-actions";
+  const editBtn = createRowActionButton(doc, {
+    label: "Edit Default shortcut",
+    className: "manage-row-button",
+    iconPaths: EDIT_ICON_PATHS,
+    onClick: () => onEdit(defaultContainer, editBtn),
+  });
+  actionsEl.append(editBtn);
+
+  row.append(createContainerIconElement(doc, defaultContainer), nameEl);
+  if (shortcutBadge) {
+    row.append(shortcutBadge);
+  }
+  row.append(actionsEl);
+
+  containerEl.replaceChildren(row);
+  containerEl.hidden = false;
 }
 
 /**
@@ -241,21 +342,39 @@ export function findManageDragHandle(listEl, cookieStoreId) {
  * Render a container badge preview inside the Manage add/edit or delete view.
  * @param {Document} doc
  * @param {HTMLElement | null} targetEl
- * @param {{ name?: string, color?: string, colorCode?: string | null, icon?: string, iconUrl?: string | null }} container
+ * @param {{ name?: string, color?: string, colorCode?: string | null, icon?: string, iconUrl?: string | null, isDefault?: boolean, shortcutChar?: string | null, isCustomShortcut?: boolean }} container
  * @param {{ colors: ReadonlyArray<object>, icons: ReadonlyArray<object> }} options
  */
 export function renderManagePreviewBadge(doc, targetEl, container, { colors, icons }) {
   if (!targetEl) return;
-  const colorCode =
-    container.colorCode ??
-    colors.find((c) => c.color === container.color)?.colorCode ??
-    "#37adff";
-  const iconUrl =
-    container.iconUrl ?? icons.find((i) => i.icon === container.icon)?.iconUrl ?? null;
-  targetEl.style?.setProperty?.("--container-color", colorCode);
-  const iconEl = createContainerIconElement(doc, { isDefault: false, iconUrl });
+  const isDefault = Boolean(container.isDefault);
+  targetEl.classList?.toggle("manage-preview--default", isDefault);
+  if (isDefault) {
+    targetEl.style?.removeProperty?.("--container-color");
+  } else {
+    const colorCode =
+      container.colorCode ??
+      colors.find((c) => c.color === container.color)?.colorCode ??
+      "#37adff";
+    targetEl.style?.setProperty?.("--container-color", colorCode);
+  }
+
+  const iconUrl = isDefault
+    ? null
+    : (container.iconUrl ?? icons.find((i) => i.icon === container.icon)?.iconUrl ?? null);
+  const iconEl = createContainerIconElement(doc, { isDefault, iconUrl });
   const nameEl = doc.createElement("span");
   nameEl.className = "manage-preview-name";
   nameEl.textContent = container.name || "Container name";
-  targetEl.replaceChildren(iconEl, nameEl);
+
+  const shortcutBadge = createShortcutBadgeElement(
+    doc,
+    container.shortcutChar,
+    Boolean(container.isCustomShortcut)
+  );
+  if (shortcutBadge) {
+    targetEl.replaceChildren(iconEl, nameEl, shortcutBadge);
+  } else {
+    targetEl.replaceChildren(iconEl, nameEl);
+  }
 }

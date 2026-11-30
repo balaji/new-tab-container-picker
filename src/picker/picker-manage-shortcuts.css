@@ -1,0 +1,71 @@
+.manage-item-name,
+.manage-preview-name {
+  flex: 0 1 auto;
+}
+
+.manage-item-actions {
+  margin-inline-start: auto;
+}
+
+.manage-default-container {
+  padding-top: 5px;
+  margin-bottom: 8px;
+}
+
+.manage-default-container[hidden] {
+  display: none;
+}
+
+.manage-item--default {
+  border-color: var(--border-subtle);
+  border-inline-start-color: var(--border-subtle);
+  background-color: transparent;
+}
+
+.manage-item--default:last-child {
+  margin-bottom: 0;
+}
+
+.manage-preview--default {
+  border-color: var(--border-subtle);
+  border-inline-start-color: var(--default-accent);
+  background-color: transparent;
+}
+
+.manage-shortcut-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.manage-shortcut-input {
+  width: 72px;
+  text-align: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-weight: 600;
+}
+
+.manage-shortcut-clear[hidden] {
+  display: none;
+}
+
+.manage-field-hint {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.manage-field[hidden],
+.manage-fieldset[hidden] {
+  display: none;
+}
+
+@media (forced-colors: active) {
+  .manage-item--default,
+  .manage-preview--default {
+    border-color: ButtonBorder;
+    background-color: Canvas;
+    color: CanvasText;
+  }
+}

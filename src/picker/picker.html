@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="picker-list.css">
   <link rel="stylesheet" href="picker-manage.css">
   <link rel="stylesheet" href="picker-reorder.css">
+  <link rel="stylesheet" href="picker-manage-shortcuts.css">
 </head>
 <body>
   <main class="picker">
@@ -172,13 +173,14 @@
           <p id="manage-empty-state" class="empty-state" hidden>
             No custom containers yet. Select New to create one.
           </p>
+          <div id="manage-default-container" class="manage-default-container" hidden></div>
         </div>
       </div>
 
       <form id="manage-form" class="manage-form" aria-labelledby="manage-view-title" novalidate hidden>
         <div id="manage-preview" class="manage-preview" aria-hidden="true"></div>
 
-        <div class="manage-field">
+        <div id="manage-name-field" class="manage-field">
           <label for="manage-name-input" class="manage-label">Name</label>
           <input
             id="manage-name-input"
@@ -194,15 +196,39 @@
           <p id="manage-name-error" class="manage-field-error" role="alert" hidden></p>
         </div>
 
-        <fieldset class="manage-fieldset">
+        <fieldset id="manage-color-fieldset" class="manage-fieldset">
           <legend class="manage-label">Color</legend>
           <div id="manage-color-group" class="color-swatch-grid"></div>
         </fieldset>
 
-        <fieldset class="manage-fieldset">
+        <fieldset id="manage-icon-fieldset" class="manage-fieldset">
           <legend class="manage-label">Icon</legend>
           <div id="manage-icon-group" class="icon-swatch-grid"></div>
         </fieldset>
+
+        <div id="manage-shortcut-field" class="manage-field">
+          <label for="manage-shortcut-input" class="manage-label">Shortcut key (optional)</label>
+          <div class="manage-shortcut-row">
+            <input
+              id="manage-shortcut-input"
+              class="manage-input manage-shortcut-input"
+              name="container-shortcut"
+              type="text"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Auto"
+              aria-describedby="manage-shortcut-hint manage-shortcut-error"
+            >
+            <button
+              id="manage-shortcut-clear"
+              class="manage-btn manage-btn--secondary manage-shortcut-clear"
+              type="button"
+              hidden
+            >Reset</button>
+          </div>
+          <p id="manage-shortcut-hint" class="manage-field-hint"></p>
+          <p id="manage-shortcut-error" class="manage-field-error" role="alert" hidden></p>
+        </div>
 
         <div class="manage-form-actions">
           <button id="manage-form-cancel" class="manage-btn manage-btn--secondary" type="button">Cancel</button>

@@ -1,3 +1,4 @@
+import { normalizeContainerShortcutsMap } from "../lib/container-shortcuts.js";
 import {
   createContainerIdentity,
   createDefaultContainer,
@@ -10,12 +11,40 @@ import {
   removeContainerIdentity,
   updateContainerIdentity,
 } from "../lib/containers.js";
-import { loadSettings } from "../lib/settings.js";
+import {
+  loadSettings,
+  STORAGE_KEY_CONTAINER_SHORTCUTS,
+  saveSettings,
+} from "../lib/settings.js";
 import { parseHttpUrl } from "../lib/tab-detection.js";
 import { createPreviewContainerStore } from "./preview-data.js";
 
 export const OPEN_TAB_ERROR_MESSAGE =
   "Couldn\u2019t open the tab. Try again or choose another container.";
+
+function buildLoadedState(overrides = {}) {
+  return {
+    containers: [],
+    autoOpenSingleMatch: false,
+    groupTabsByContainer: false,
+    extensionEnabled: true,
+    containerShortcuts: {},
+    unavailableReason: null,
+    isPreview: false,
+    ...overrides,
+  };
+}
+
+async function sendRuntimeMessage(browserApi, message) {
+  if (typeof browserApi?.runtime?.sendMessage !== "function") {
+    return;
+  }
+  try {
+    await browserApi.runtime.sendMessage(message);
+  } catch {
+    // Proceed even if messaging is unavailable
+  }
+}
 
 /**
  * Manage picker state loading, settled guard, and tab creation for both
@@ -88,35 +117,17 @@ export function createPickerClient({
     win.close?.();
   }
 
-  async function allowTargetUrlNavigation(cookieStoreId) {
-    if (!targetUrl || typeof browserApi?.runtime?.sendMessage !== "function") {
-      return;
-    }
-    try {
-      await browserApi.runtime.sendMessage({
-        type: "allow-external-url",
-        url: targetUrl,
-        cookieStoreId: cookieStoreId ?? DEFAULT_COOKIE_STORE_ID,
-      });
-    } catch {
-      // Proceed even if messaging is unavailable
-    }
-  }
+  const allowTargetUrlNavigation = (cookieStoreId) =>
+    targetUrl
+      ? sendRuntimeMessage(browserApi, {
+          type: "allow-external-url",
+          url: targetUrl,
+          cookieStoreId: cookieStoreId ?? DEFAULT_COOKIE_STORE_ID,
+        })
+      : Promise.resolve();
 
-  /**
-   * Tell the background that the next Default new tab is ours, so the optional
-   * new-tab interception does not replace it with the in-tab picker.
-   */
-  async function expectOwnNewTab() {
-    if (typeof browserApi?.runtime?.sendMessage !== "function") {
-      return;
-    }
-    try {
-      await browserApi.runtime.sendMessage({ type: "expect-own-new-tab" });
-    } catch {
-      // Proceed even if messaging is unavailable
-    }
-  }
+  const expectOwnNewTab = () =>
+    sendRuntimeMessage(browserApi, { type: "expect-own-new-tab" });
 
   async function replaceCurrentPickerTab(createTabProps) {
     let currentTab = null;
@@ -166,33 +177,26 @@ export function createPickerClient({
    *   autoOpenSingleMatch: boolean,
    *   groupTabsByContainer: boolean,
    *   extensionEnabled: boolean,
+   *   containerShortcuts: Record<string, string>,
    *   unavailableReason: "private-window" | "containers-disabled" | null,
    *   isPreview: boolean,
    * }>}
    */
   async function loadState() {
     if (isPreviewMode) {
-      return {
+      return buildLoadedState({
         containers: previewStore.list(),
         autoOpenSingleMatch: params.get("autoOpen") === "1",
         groupTabsByContainer: params.get("groupTabs") === "1",
-        extensionEnabled: true,
-        unavailableReason: null,
+        containerShortcuts: previewStore.getShortcuts(),
         isPreview: true,
-      };
+      });
     }
 
     try {
       const currentWin = await browserApi?.windows?.getCurrent?.();
       if (currentWin?.incognito === true) {
-        return {
-          containers: [],
-          autoOpenSingleMatch: false,
-          groupTabsByContainer: false,
-          extensionEnabled: true,
-          unavailableReason: "private-window",
-          isPreview: false,
-        };
+        return buildLoadedState({ unavailableReason: "private-window" });
       }
     } catch {
       // Ignore windows.getCurrent failures and continue loading containers
@@ -203,25 +207,21 @@ export function createPickerClient({
       loadSettings(browserApi?.storage?.local),
     ]);
 
-    if (!enabled) {
-      return {
-        containers: [],
-        autoOpenSingleMatch: Boolean(settings.autoOpenSingleMatch),
-        groupTabsByContainer: Boolean(settings.groupTabsByContainer),
-        extensionEnabled: settings.extensionEnabled !== false,
-        unavailableReason: "containers-disabled",
-        isPreview: false,
-      };
-    }
-
-    return {
-      containers,
+    const sharedSettings = {
       autoOpenSingleMatch: Boolean(settings.autoOpenSingleMatch),
       groupTabsByContainer: Boolean(settings.groupTabsByContainer),
       extensionEnabled: settings.extensionEnabled !== false,
-      unavailableReason: null,
-      isPreview: false,
+      containerShortcuts: { ...(settings.containerShortcuts ?? {}) },
     };
+
+    if (!enabled) {
+      return buildLoadedState({
+        ...sharedSettings,
+        unavailableReason: "containers-disabled",
+      });
+    }
+
+    return buildLoadedState({ ...sharedSettings, containers });
   }
 
   /**
@@ -365,16 +365,7 @@ export function createPickerClient({
       // Fallback to active window in background
     }
 
-    if (typeof browserApi?.runtime?.sendMessage === "function") {
-      try {
-        await browserApi.runtime.sendMessage({
-          type: "regroup-current-window",
-          windowId,
-        });
-      } catch {
-        // Ignore messaging failures
-      }
-    }
+    await sendRuntimeMessage(browserApi, { type: "regroup-current-window", windowId });
 
     if (isInTabMode && targetUrl) {
       announcer.announceImmediate("Container tabs regrouped");
@@ -470,6 +461,21 @@ export function createPickerClient({
       : removeContainerIdentity(browserApi?.contextualIdentities, cookieStoreId);
   }
 
+  async function saveContainerShortcuts(nextShortcuts) {
+    const normalized = normalizeContainerShortcutsMap(nextShortcuts);
+    if (isPreviewMode) {
+      return previewStore.saveShortcuts(normalized);
+    }
+    try {
+      const saved = await saveSettings(browserApi?.storage?.local, {
+        [STORAGE_KEY_CONTAINER_SHORTCUTS]: normalized,
+      });
+      return saved ? { ok: true, containerShortcuts: normalized } : { ok: false };
+    } catch {
+      return { ok: false };
+    }
+  }
+
   return {
     isInTabMode,
     isPreviewMode,
@@ -488,5 +494,6 @@ export function createPickerClient({
     createContainer,
     updateContainer,
     removeContainer,
+    saveContainerShortcuts,
   };
 }

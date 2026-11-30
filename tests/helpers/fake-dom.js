@@ -73,6 +73,7 @@ export class FakeElement {
     this.placeholder = "";
     this._textContent = "";
     this.focused = false;
+    this.selected = 0;
     this.scrolledIntoView = 0;
     this.clientTop = 0;
     this.scrollTop = 0;
@@ -249,6 +250,10 @@ export class FakeElement {
   async blur() {
     this.focused = false;
     await this.dispatch("blur");
+  }
+
+  select() {
+    this.selected += 1;
   }
 
   scrollIntoView() {
