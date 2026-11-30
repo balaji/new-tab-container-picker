@@ -5,6 +5,7 @@
  *   searchInput: HTMLInputElement,
  *   settingsBtn?: HTMLElement | null,
  *   toggleBtn?: HTMLElement | null,
+ *   regroupBtn?: HTMLElement | null,
  *   focusSearchInput: () => void,
  *   getItemCount: () => number,
  *   onMove?: (delta: number) => void,
@@ -19,6 +20,7 @@ export function createKeyboardHandler({
   searchInput,
   settingsBtn,
   toggleBtn,
+  regroupBtn,
   focusSearchInput,
   getItemCount,
   onMove,
@@ -33,8 +35,8 @@ export function createKeyboardHandler({
       return;
     }
 
-    // Footer buttons (settings, on/off switch) handle Enter/Space natively.
-    const isSettingsFocused = [settingsBtn, toggleBtn].some(
+    // Footer buttons (settings, on/off switch, regroup) handle Enter/Space natively.
+    const isSettingsFocused = [settingsBtn, toggleBtn, regroupBtn].some(
       (el) => Boolean(el) && doc.activeElement === el
     );
     if (isSettingsFocused && (event.key === "Enter" || event.key === " ")) {

@@ -1,8 +1,11 @@
 import {
   DEFAULT_SETTINGS,
   STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH,
+  STORAGE_KEY_CONTAINER_GROUP_ORDER,
+  STORAGE_KEY_GROUP_BY_CONTAINER,
   STORAGE_KEY_OPEN_ON_EXTERNAL_LINK,
   STORAGE_KEY_OPEN_ON_NEW_TAB,
+  VALID_CONTAINER_GROUP_ORDERS,
   loadSettings,
   saveSettings,
 } from "../lib/settings.js";
@@ -65,6 +68,15 @@ export async function createOptionsController(deps = {}) {
     "setting-open-on-external-link"
   );
   const autoOpenInput = doc.getElementById("setting-auto-open");
+  const groupByContainerInput = doc.getElementById(
+    "setting-group-by-container"
+  );
+  const containerGroupOrderSelect = doc.getElementById(
+    "setting-container-group-order"
+  );
+  const containerGroupOrderRow = doc.getElementById(
+    "setting-container-group-order-row"
+  );
   const shortcutInput = doc.getElementById("setting-shortcut");
   const resetShortcutBtn = doc.getElementById("shortcut-reset");
   const clearShortcutBtn = doc.getElementById("shortcut-clear");
@@ -74,6 +86,7 @@ export async function createOptionsController(deps = {}) {
     { key: STORAGE_KEY_OPEN_ON_NEW_TAB, input: openOnNewTabInput },
     { key: STORAGE_KEY_OPEN_ON_EXTERNAL_LINK, input: openOnExternalLinkInput },
     { key: STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH, input: autoOpenInput },
+    { key: STORAGE_KEY_GROUP_BY_CONTAINER, input: groupByContainerInput },
   ];
 
   const canCustomizeShortcut = typeof browserApi?.commands?.update === "function";
@@ -104,12 +117,34 @@ export async function createOptionsController(deps = {}) {
     }
   }
 
+  function syncContainerGroupOrderControl() {
+    const disabled = !currentSettings[STORAGE_KEY_GROUP_BY_CONTAINER];
+    if (containerGroupOrderSelect) {
+      containerGroupOrderSelect.value =
+        currentSettings[STORAGE_KEY_CONTAINER_GROUP_ORDER];
+      containerGroupOrderSelect.disabled = disabled;
+    }
+    if (containerGroupOrderRow) {
+      if (typeof containerGroupOrderRow.classList?.toggle === "function") {
+        containerGroupOrderRow.classList.toggle(
+          "setting-row--disabled",
+          disabled
+        );
+      } else {
+        containerGroupOrderRow.className = disabled
+          ? "setting-row setting-row--sub setting-row--disabled"
+          : "setting-row setting-row--sub";
+      }
+    }
+  }
+
   function syncCheckboxes() {
     for (const { key, input } of checkboxBindings) {
       if (input) {
         input.checked = Boolean(currentSettings[key]);
       }
     }
+    syncContainerGroupOrderControl();
   }
 
   function syncShortcutInput() {
@@ -149,6 +184,9 @@ export async function createOptionsController(deps = {}) {
         throw new Error("Storage unavailable");
       }
       currentSettings[key] = nextValue;
+      if (key === STORAGE_KEY_GROUP_BY_CONTAINER) {
+        syncContainerGroupOrderControl();
+      }
       showStatus("Saved", false);
     } catch {
       if (input) {
@@ -254,6 +292,39 @@ export async function createOptionsController(deps = {}) {
     );
   }
 
+  function handleGroupByContainerChange() {
+    return saveBooleanSetting(
+      STORAGE_KEY_GROUP_BY_CONTAINER,
+      groupByContainerInput,
+      Boolean(groupByContainerInput.checked)
+    );
+  }
+
+  async function handleContainerGroupOrderChange() {
+    if (!containerGroupOrderSelect) {
+      return;
+    }
+    const candidate = containerGroupOrderSelect.value;
+    const nextValue = VALID_CONTAINER_GROUP_ORDERS.includes(candidate)
+      ? candidate
+      : DEFAULT_SETTINGS[STORAGE_KEY_CONTAINER_GROUP_ORDER];
+
+    try {
+      const saved = await saveSettings(browserApi?.storage?.local, {
+        [STORAGE_KEY_CONTAINER_GROUP_ORDER]: nextValue,
+      });
+      if (!saved) {
+        throw new Error("Storage unavailable");
+      }
+      currentSettings[STORAGE_KEY_CONTAINER_GROUP_ORDER] = nextValue;
+      showStatus("Saved", false);
+    } catch {
+      containerGroupOrderSelect.value =
+        currentSettings[STORAGE_KEY_CONTAINER_GROUP_ORDER];
+      showStatus("Could not save setting", true);
+    }
+  }
+
   function handleStorageChanged(changes, areaName) {
     if (areaName !== "local" || !changes) {
       return;
@@ -273,6 +344,24 @@ export async function createOptionsController(deps = {}) {
           input.checked = resolved;
         }
       }
+    }
+
+    if (STORAGE_KEY_CONTAINER_GROUP_ORDER in changes) {
+      const next = changes[STORAGE_KEY_CONTAINER_GROUP_ORDER]?.newValue;
+      const resolved = VALID_CONTAINER_GROUP_ORDERS.includes(next)
+        ? next
+        : DEFAULT_SETTINGS[STORAGE_KEY_CONTAINER_GROUP_ORDER];
+      if (currentSettings[STORAGE_KEY_CONTAINER_GROUP_ORDER] !== resolved) {
+        changedFromCurrent = true;
+      }
+      currentSettings[STORAGE_KEY_CONTAINER_GROUP_ORDER] = resolved;
+    }
+
+    if (
+      STORAGE_KEY_GROUP_BY_CONTAINER in changes ||
+      STORAGE_KEY_CONTAINER_GROUP_ORDER in changes
+    ) {
+      syncContainerGroupOrderControl();
     }
 
     if (changedFromCurrent) {
@@ -476,6 +565,14 @@ export async function createOptionsController(deps = {}) {
       handleOpenOnExternalLinkChange
     );
     autoOpenInput?.addEventListener("change", handleAutoOpenChange);
+    groupByContainerInput?.addEventListener(
+      "change",
+      handleGroupByContainerChange
+    );
+    containerGroupOrderSelect?.addEventListener(
+      "change",
+      handleContainerGroupOrderChange
+    );
     shortcutInput?.addEventListener("focus", startRecording);
     shortcutInput?.addEventListener("click", startRecording);
     shortcutInput?.addEventListener("blur", stopRecording);
@@ -503,6 +600,14 @@ export async function createOptionsController(deps = {}) {
         handleOpenOnExternalLinkChange
       );
       autoOpenInput?.removeEventListener("change", handleAutoOpenChange);
+      groupByContainerInput?.removeEventListener(
+        "change",
+        handleGroupByContainerChange
+      );
+      containerGroupOrderSelect?.removeEventListener(
+        "change",
+        handleContainerGroupOrderChange
+      );
       shortcutInput?.removeEventListener("focus", startRecording);
       shortcutInput?.removeEventListener("click", startRecording);
       shortcutInput?.removeEventListener("blur", stopRecording);

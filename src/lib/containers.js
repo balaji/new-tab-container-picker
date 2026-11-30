@@ -12,6 +12,33 @@ export const FIREFOX_COLOR_FALLBACKS = Object.freeze({
   toolbar: "#8f8f9d",
 });
 
+export const CONTAINER_TO_TAB_GROUP_COLOR = Object.freeze({
+  blue: "blue",
+  turquoise: "cyan",
+  green: "green",
+  yellow: "yellow",
+  orange: "orange",
+  red: "red",
+  pink: "pink",
+  purple: "purple",
+  toolbar: "grey",
+});
+
+/**
+ * Map a Firefox container color name to the nearest browser.tabGroups.Color.
+ * @param {unknown} colorName
+ * @returns {"blue" | "cyan" | "green" | "yellow" | "orange" | "red" | "pink" | "purple" | "grey"}
+ */
+export function mapContainerColorToTabGroupColor(colorName) {
+  if (typeof colorName === "string") {
+    const mapped = CONTAINER_TO_TAB_GROUP_COLOR[colorName.trim().toLowerCase()];
+    if (mapped) {
+      return mapped;
+    }
+  }
+  return "grey";
+}
+
 const HEX_COLOR_RE = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 
 /**

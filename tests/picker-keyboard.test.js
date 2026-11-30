@@ -19,6 +19,7 @@ function makeKeyEvent(key, extra = {}) {
 test("createKeyboardHandler handles navigation, confirmation, escape, settings focus, and refocus", () => {
   const searchInput = { value: "" };
   const settingsBtn = {};
+  const regroupBtn = {};
   const doc = { activeElement: searchInput };
 
   const events = [];
@@ -29,6 +30,7 @@ test("createKeyboardHandler handles navigation, confirmation, escape, settings f
     doc,
     searchInput,
     settingsBtn,
+    regroupBtn,
     focusSearchInput: () => {
       focusCalls += 1;
       doc.activeElement = searchInput;
@@ -84,6 +86,19 @@ test("createKeyboardHandler handles navigation, confirmation, escape, settings f
   assert.equal(focusCalls, 2);
   assert.equal(doc.activeElement, searchInput);
 
+  // Regroup button focused: Enter/Space pass through, ArrowUp refocuses searchInput
+  doc.activeElement = regroupBtn;
+  const regroupEnter = makeKeyEvent("Enter");
+  const regroupSpace = makeKeyEvent(" ");
+  handleKeyDown(regroupEnter);
+  handleKeyDown(regroupSpace);
+  assert.equal(regroupEnter.prevented, false);
+  assert.equal(regroupSpace.prevented, false);
+
+  handleKeyDown(makeKeyEvent("ArrowUp"));
+  assert.equal(focusCalls, 3);
+  assert.equal(doc.activeElement, searchInput);
+
   // Home/End no-op when itemCount === 0
   itemCount = 0;
   searchInput.value = "";
@@ -101,5 +116,6 @@ test("createKeyboardHandler handles navigation, confirmation, escape, settings f
     ["jump", "end"],
     ["confirm"],
     ["move", 1],
+    ["move", -1],
   ]);
 });

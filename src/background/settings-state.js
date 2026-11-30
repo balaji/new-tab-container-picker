@@ -1,14 +1,17 @@
 import {
   DEFAULT_SETTINGS,
   STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH,
+  STORAGE_KEY_CONTAINER_GROUP_ORDER,
   STORAGE_KEY_EXTENSION_ENABLED,
+  STORAGE_KEY_GROUP_BY_CONTAINER,
   STORAGE_KEY_OPEN_ON_EXTERNAL_LINK,
   STORAGE_KEY_OPEN_ON_NEW_TAB,
+  VALID_CONTAINER_GROUP_ORDERS,
   loadSettings,
 } from "../lib/settings.js";
 
 /**
- * Manage extension settings state for background new-tab and external-link interception.
+ * Manage extension settings state for background new-tab, external-link, and container-grouping features.
  * @param {object} browserApi
  */
 export function createSettingsState(browserApi) {
@@ -16,6 +19,8 @@ export function createSettingsState(browserApi) {
   let openOnExternalLink = DEFAULT_SETTINGS[STORAGE_KEY_OPEN_ON_EXTERNAL_LINK];
   let autoOpenSingleMatch = DEFAULT_SETTINGS[STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH];
   let extensionEnabled = DEFAULT_SETTINGS[STORAGE_KEY_EXTENSION_ENABLED];
+  let groupTabsByContainer = DEFAULT_SETTINGS[STORAGE_KEY_GROUP_BY_CONTAINER];
+  let containerGroupOrder = DEFAULT_SETTINGS[STORAGE_KEY_CONTAINER_GROUP_ORDER];
 
   /**
    * Load persisted settings from local storage.
@@ -27,6 +32,8 @@ export function createSettingsState(browserApi) {
     openOnExternalLink = settings[STORAGE_KEY_OPEN_ON_EXTERNAL_LINK];
     autoOpenSingleMatch = settings[STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH];
     extensionEnabled = settings[STORAGE_KEY_EXTENSION_ENABLED];
+    groupTabsByContainer = settings[STORAGE_KEY_GROUP_BY_CONTAINER];
+    containerGroupOrder = settings[STORAGE_KEY_CONTAINER_GROUP_ORDER];
   }
 
   /**
@@ -70,20 +77,39 @@ export function createSettingsState(browserApi) {
           ? next
           : DEFAULT_SETTINGS[STORAGE_KEY_EXTENSION_ENABLED];
     }
+
+    if (STORAGE_KEY_GROUP_BY_CONTAINER in changes) {
+      const next = changes[STORAGE_KEY_GROUP_BY_CONTAINER]?.newValue;
+      groupTabsByContainer =
+        typeof next === "boolean"
+          ? next
+          : DEFAULT_SETTINGS[STORAGE_KEY_GROUP_BY_CONTAINER];
+    }
+
+    if (STORAGE_KEY_CONTAINER_GROUP_ORDER in changes) {
+      const next = changes[STORAGE_KEY_CONTAINER_GROUP_ORDER]?.newValue;
+      containerGroupOrder = VALID_CONTAINER_GROUP_ORDERS.includes(next)
+        ? next
+        : DEFAULT_SETTINGS[STORAGE_KEY_CONTAINER_GROUP_ORDER];
+    }
   }
 
   return {
     init,
     isExtensionEnabled: () => extensionEnabled,
-    // The global on/off switch suspends all automatic interception while
-    // keeping the individual preferences intact for when it is turned back on.
+    // The global on/off switch suspends all automatic interception and grouping
+    // while keeping the individual preferences intact for when it is turned back on.
     isNewTabModeEnabled: () => extensionEnabled && openOnNewTab,
     isExternalLinkModeEnabled: () => extensionEnabled && openOnExternalLink,
+    isGroupByContainerEnabled: () => extensionEnabled && groupTabsByContainer,
+    getContainerGroupOrder: () => containerGroupOrder,
     getSettings: () => ({
       openOnNewTab,
       openOnExternalLink,
       autoOpenSingleMatch,
       extensionEnabled,
+      groupTabsByContainer,
+      containerGroupOrder,
     }),
     handleStorageChanged,
   };

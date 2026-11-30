@@ -116,6 +116,9 @@ function createFakeDom(search = "") {
   settingsBtn.id = "open-settings";
   const toggleBtn = new FakeElement("button");
   toggleBtn.id = "extension-toggle";
+  const regroupBtn = new FakeElement("button");
+  regroupBtn.id = "regroup-tabs";
+  regroupBtn.hidden = true;
   const targetUrlBanner = new FakeElement("div");
   targetUrlBanner.id = "target-url-banner";
   targetUrlBanner.hidden = true;
@@ -132,6 +135,7 @@ function createFakeDom(search = "") {
     ["status-announcer", announcerEl],
     ["open-settings", settingsBtn],
     ["extension-toggle", toggleBtn],
+    ["regroup-tabs", regroupBtn],
     ["target-url-banner", targetUrlBanner],
     ["target-url-text", targetUrlText],
     ["picker-error", errorEl],
@@ -223,6 +227,7 @@ function createFakeDom(search = "") {
     announcerEl,
     settingsBtn,
     toggleBtn,
+    regroupBtn,
     errorEl,
   };
 }
@@ -384,7 +389,7 @@ test("on/off switch reflects stored state, persists toggles, and ignores Enter f
   assert.equal(toggleBtn.getAttribute("aria-checked"), "false");
   assert.equal(
     toggleBtn.getAttribute("title"),
-    "Resume advanced features (new tabs & external links)"
+    "Resume advanced features (new tabs, external links & container groups)"
   );
 
   toggleBtn.dispatchEvent({ type: "click" });
@@ -393,7 +398,7 @@ test("on/off switch reflects stored state, persists toggles, and ignores Enter f
   assert.equal(toggleBtn.getAttribute("aria-checked"), "true");
   assert.equal(
     toggleBtn.getAttribute("title"),
-    "Pause advanced features (new tabs & external links)"
+    "Pause advanced features (new tabs, external links & container groups)"
   );
 
   toggleBtn.focus();
@@ -405,7 +410,7 @@ test("on/off switch reflects stored state, persists toggles, and ignores Enter f
   assert.equal(toggleBtn.getAttribute("aria-checked"), "false");
   assert.equal(
     toggleBtn.getAttribute("title"),
-    "Resume advanced features (new tabs & external links)"
+    "Resume advanced features (new tabs, external links & container groups)"
   );
 
   controller.destroy();
@@ -1008,6 +1013,58 @@ test("storage.onChanged for autoOpenSingleMatch toggles shortcut key badges live
     "local"
   );
   assert.equal(hasAnyShortcutBadge(), false);
+
+  ctrl.destroy();
+});
+
+test("regroup button visibility tracks groupTabsByContainer + extensionEnabled and triggers regroup message", async () => {
+  const { doc, win, regroupBtn, toggleBtn } = createFakeDom();
+  const { browserApi } = createTestPickerApi();
+  const store = { extensionEnabled: true, groupTabsByContainer: false };
+  const sentMessages = [];
+  const storageListeners = [];
+
+  browserApi.storage.local.get = async () => ({ ...store });
+  browserApi.storage.local.set = async (obj) => {
+    Object.assign(store, obj);
+  };
+  browserApi.storage.onChanged = {
+    addListener: (fn) => storageListeners.push(fn),
+    removeListener: (fn) => storageListeners.splice(storageListeners.indexOf(fn), 1),
+  };
+  browserApi.windows.getCurrent = async () => ({ id: 42, incognito: false });
+  browserApi.runtime.sendMessage = async (msg) => {
+    sentMessages.push(msg);
+    return { ok: true };
+  };
+
+  const ctrl = await createPickerController({ browserApi, doc, win });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(regroupBtn.hidden, true);
+
+  // Enabling groupTabsByContainer reveals Regroup
+  storageListeners[0](
+    { groupTabsByContainer: { oldValue: false, newValue: true } },
+    "local"
+  );
+  assert.equal(regroupBtn.hidden, false);
+
+  // Pausing Advanced features hides Regroup; resuming shows it again
+  toggleBtn.dispatchEvent({ type: "click" });
+  await Promise.resolve();
+  assert.equal(regroupBtn.hidden, true);
+
+  toggleBtn.dispatchEvent({ type: "click" });
+  await Promise.resolve();
+  assert.equal(regroupBtn.hidden, false);
+
+  // Clicking Regroup sends message and closes popup
+  regroupBtn.dispatchEvent({ type: "click" });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(sentMessages, [
+    { type: "regroup-current-window", windowId: 42 },
+  ]);
+  assert.equal(win.closed, true);
 
   ctrl.destroy();
 });

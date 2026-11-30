@@ -3,6 +3,7 @@ import {
   isOwnPickerUrl,
 } from "./background/browser-actions.js";
 import { createClosedSessionCleaner } from "./background/closed-session-cleaner.js";
+import { createContainerGrouper } from "./background/container-grouper.js";
 import { createExternalLinkWatcher } from "./background/external-link-watcher.js";
 import { createSessionRestoreTracker } from "./background/session-restore-tracker.js";
 import { createSettingsState } from "./background/settings-state.js";
@@ -12,7 +13,9 @@ import {
   getAvailableContainers,
 } from "./lib/containers.js";
 import {
+  STORAGE_KEY_CONTAINER_GROUP_ORDER,
   STORAGE_KEY_EXTENSION_ENABLED,
+  STORAGE_KEY_GROUP_BY_CONTAINER,
   STORAGE_KEY_OPEN_ON_EXTERNAL_LINK,
   STORAGE_KEY_OPEN_ON_NEW_TAB,
   saveSettings,
@@ -67,6 +70,11 @@ export function createBackgroundController(browserApi, options = {}) {
     isEnabled: () => settingsState.isNewTabModeEnabled(),
     onNewTabDetected: (tab) => openInTabPicker(tab),
     pendingTimeoutMs: options.pendingTimeoutMs,
+  });
+
+  const containerGrouper = createContainerGrouper(browserApi, {
+    isEnabled: () => settingsState.isGroupByContainerEnabled(),
+    getOrderMode: () => settingsState.getContainerGroupOrder(),
   });
 
   const externalLinkWatcher = createExternalLinkWatcher(browserApi, {
@@ -515,6 +523,7 @@ export function createBackgroundController(browserApi, options = {}) {
           stampExistingTabs(),
           verifyTabsPermission(),
           verifyExternalLinkPermissions(),
+          containerGrouper.init(),
         ];
         await Promise.all(postTasks);
         initialized = true;
@@ -557,7 +566,58 @@ export function createBackgroundController(browserApi, options = {}) {
       tabWatcher.expectOwnNewTab();
       return Promise.resolve({ ok: true });
     }
+    if (message?.type === "regroup-current-window") {
+      return (async () => {
+        await ensureSettingsReady();
+        if (!settingsState.isGroupByContainerEnabled()) {
+          return { ok: false };
+        }
+        let targetWindowId = message.windowId;
+        if (
+          typeof targetWindowId !== "number" &&
+          typeof browserApi.windows?.getLastFocused === "function"
+        ) {
+          try {
+            const win = await browserApi.windows.getLastFocused();
+            targetWindowId = win?.id;
+          } catch {
+            // Ignore getLastFocused failures
+          }
+        }
+        if (typeof targetWindowId === "number") {
+          await containerGrouper.organizeWindow(targetWindowId);
+        } else {
+          await containerGrouper.organizeAllWindows();
+        }
+        return { ok: true };
+      })();
+    }
     return undefined;
+  };
+
+  const onTabAttached = async (tabId, attachInfo) => {
+    await ensureSettingsReady();
+    await containerGrouper.handleTabAttached(tabId, attachInfo);
+  };
+
+  const onTabDetached = async (tabId, detachInfo) => {
+    await ensureSettingsReady();
+    await containerGrouper.handleTabDetached(tabId, detachInfo);
+  };
+
+  const onTabGroupRemoved = async (group) => {
+    await ensureSettingsReady();
+    await containerGrouper.handleTabGroupRemoved(group);
+  };
+
+  const onContainerUpdated = async () => {
+    await ensureSettingsReady();
+    await containerGrouper.handleContainerUpdated();
+  };
+
+  const onContainerRemoved = async (changeInfo) => {
+    await ensureSettingsReady();
+    await containerGrouper.handleContainerRemoved(changeInfo);
   };
 
   function registerListeners() {
@@ -568,8 +628,9 @@ export function createBackgroundController(browserApi, options = {}) {
     debugLog("init:sync-webrequest", { attached: attachedSync });
 
     browserApi.tabs?.onCreated?.addListener(async (tab) => {
-      // Track synchronously before any await so webRequest.onBeforeRequest sees this tab immediately.
+      // Track synchronously before any await so webRequest.onBeforeRequest and tab creation ordering see this tab immediately.
       externalLinkWatcher.trackCreatedTab(tab);
+      containerGrouper.trackTabCreated(tab);
       const wasReady = settingsReady;
       await ensureSettingsReady();
       let currentTab = tab;
@@ -585,18 +646,39 @@ export function createBackgroundController(browserApi, options = {}) {
         }
       }
       await tabWatcher.handleTabCreated(currentTab);
+      if (settingsState.isGroupByContainerEnabled()) {
+        await containerGrouper.handleTabCreated(currentTab);
+      }
     });
     browserApi.tabs?.onUpdated?.addListener((tabId, changeInfo, updatedTab) => {
       externalLinkWatcher.handleTabUpdated(tabId, changeInfo, updatedTab);
-      return tabWatcher.handleTabUpdated(tabId, changeInfo, updatedTab);
+      const watcherPromise = tabWatcher.handleTabUpdated(
+        tabId,
+        changeInfo,
+        updatedTab
+      );
+      if (settingsState.isGroupByContainerEnabled()) {
+        containerGrouper.handleTabUpdated(tabId, changeInfo, updatedTab);
+      }
+      return watcherPromise;
     });
-    browserApi.tabs?.onRemoved?.addListener(async (tabId) => {
+    browserApi.tabs?.onRemoved?.addListener(async (tabId, removeInfo) => {
       externalLinkWatcher.handleTabRemoved(tabId);
       tabWatcher.handleTabRemoved(tabId);
       sessionRestoreTracker.handleTabRemoved(tabId);
+      containerGrouper.forgetTab(tabId);
+      if (settingsState.isGroupByContainerEnabled()) {
+        await containerGrouper.handleTabRemoved(tabId, removeInfo);
+      }
       await closedSessionCleaner.purge();
     });
-    browserApi.windows?.onRemoved?.addListener(async () => {
+    browserApi.tabs?.onAttached?.addListener(onTabAttached);
+    browserApi.tabs?.onDetached?.addListener(onTabDetached);
+    browserApi.tabGroups?.onRemoved?.addListener(onTabGroupRemoved);
+    browserApi.contextualIdentities?.onUpdated?.addListener(onContainerUpdated);
+    browserApi.contextualIdentities?.onRemoved?.addListener(onContainerRemoved);
+    browserApi.windows?.onRemoved?.addListener(async (windowId) => {
+      await containerGrouper.handleWindowRemoved(windowId);
       await closedSessionCleaner.purge();
     });
     attachSessionsListener();
@@ -642,6 +724,8 @@ export function createBackgroundController(browserApi, options = {}) {
       await ensureSettingsReady();
       settingsState.handleStorageChanged(changes, areaName);
       const extensionToggled = STORAGE_KEY_EXTENSION_ENABLED in changes;
+      const groupSettingToggled = STORAGE_KEY_GROUP_BY_CONTAINER in changes;
+      const groupOrderChanged = STORAGE_KEY_CONTAINER_GROUP_ORDER in changes;
       if (extensionToggled) {
         await updateActionBadge();
         await verifyTabsPermission();
@@ -652,6 +736,18 @@ export function createBackgroundController(browserApi, options = {}) {
           await stampExistingTabs();
           await sessionRestoreTracker.syncRecentlyClosed();
         }
+      }
+      if (groupSettingToggled) {
+        if (settingsState.isGroupByContainerEnabled()) {
+          await containerGrouper.organizeAllWindows();
+        } else if (changes[STORAGE_KEY_GROUP_BY_CONTAINER]?.newValue === false) {
+          await containerGrouper.ungroupAllManagedGroups();
+        }
+      } else if (
+        (extensionToggled || groupOrderChanged) &&
+        settingsState.isGroupByContainerEnabled()
+      ) {
+        await containerGrouper.organizeAllWindows();
       }
     });
     browserApi.runtime?.onMessage?.addListener?.(onRuntimeMessage);
@@ -666,6 +762,7 @@ export function createBackgroundController(browserApi, options = {}) {
     ensureInitialized,
     isNewTabModeEnabled: () => settingsState.isNewTabModeEnabled(),
     isExternalLinkModeEnabled: () => settingsState.isExternalLinkModeEnabled(),
+    isGroupByContainerEnabled: () => settingsState.isGroupByContainerEnabled(),
     isExtensionEnabled: () => settingsState.isExtensionEnabled(),
     getSettings: () => settingsState.getSettings(),
     destroy() {
@@ -677,6 +774,16 @@ export function createBackgroundController(browserApi, options = {}) {
       externalLinkWatcher.destroy();
       closedSessionCleaner.destroy();
       sessionRestoreTracker.destroy();
+      containerGrouper.destroy();
+      browserApi.tabs?.onAttached?.removeListener?.(onTabAttached);
+      browserApi.tabs?.onDetached?.removeListener?.(onTabDetached);
+      browserApi.tabGroups?.onRemoved?.removeListener?.(onTabGroupRemoved);
+      browserApi.contextualIdentities?.onUpdated?.removeListener?.(
+        onContainerUpdated
+      );
+      browserApi.contextualIdentities?.onRemoved?.removeListener?.(
+        onContainerRemoved
+      );
       browserApi.runtime?.onMessage?.removeListener?.(onRuntimeMessage);
       if (webRequestListenerAttached) {
         browserApi.webRequest?.onBeforeRequest?.removeListener?.(

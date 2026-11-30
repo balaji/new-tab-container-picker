@@ -99,6 +99,41 @@
           <span class="toggle-track" aria-hidden="true"></span>
         </span>
       </label>
+
+      <label class="setting-row" for="setting-group-by-container">
+        <span class="setting-copy">
+          <span class="setting-title">Group tabs by container</span>
+          <span id="setting-group-by-container-desc" class="setting-description">
+            Automatically organize unpinned container tabs into labeled container groups after pinned tabs, keeping Default tabs separate. Manually moving tabs between groups marks affected group labels with an asterisk (<code>*</code>).
+          </span>
+        </span>
+        <span class="toggle-control">
+          <input
+            id="setting-group-by-container"
+            class="toggle-input"
+            type="checkbox"
+            aria-describedby="setting-group-by-container-desc"
+          >
+          <span class="toggle-track" aria-hidden="true"></span>
+        </span>
+      </label>
+
+      <div id="setting-container-group-order-row" class="setting-row setting-row--sub">
+        <label class="setting-copy" for="setting-container-group-order">
+          <span class="setting-title">Container group order</span>
+          <span id="setting-container-group-order-desc" class="setting-description">
+            Choose how container groups are ordered when grouping or regrouping tabs. Manual group reordering is preserved until you regroup.
+          </span>
+        </label>
+        <select
+          id="setting-container-group-order"
+          class="select-control"
+          aria-describedby="setting-container-group-order-desc"
+        >
+          <option value="container-order">Firefox container order</option>
+          <option value="oldest-tab">Oldest open tab</option>
+        </select>
+      </div>
     </section>
 
     <p id="save-status" class="save-status" role="status" aria-live="polite"></p>

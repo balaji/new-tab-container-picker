@@ -10,9 +10,25 @@ function createFakeOptionsDom() {
       this.value = "";
       this.placeholder = "";
       this.disabled = false;
+      this.className = "";
       this.dataset = {};
       this.focused = false;
       this.listeners = new Map();
+      this.classList = {
+        toggle: (token, force) => {
+          const tokens = new Set(
+            (this.className || "").split(/\s+/).filter(Boolean)
+          );
+          if (force) {
+            tokens.add(token);
+          } else {
+            tokens.delete(token);
+          }
+          this.className = [...tokens].join(" ");
+        },
+        contains: (token) =>
+          (this.className || "").split(/\s+/).includes(token),
+      };
     }
     addEventListener(type, fn) {
       if (!this.listeners.has(type)) this.listeners.set(type, []);
@@ -60,6 +76,13 @@ function createFakeOptionsDom() {
     "setting-open-on-external-link"
   );
   const autoOpenInput = new FakeElement("setting-auto-open");
+  const groupByContainerInput = new FakeElement("setting-group-by-container");
+  const containerGroupOrderSelect = new FakeElement(
+    "setting-container-group-order"
+  );
+  const containerGroupOrderRow = new FakeElement(
+    "setting-container-group-order-row"
+  );
   const shortcutInput = new FakeElement("setting-shortcut");
   const resetBtn = new FakeElement("shortcut-reset");
   const clearBtn = new FakeElement("shortcut-clear");
@@ -73,6 +96,9 @@ function createFakeOptionsDom() {
     ["setting-open-on-new-tab", openOnNewTabInput],
     ["setting-open-on-external-link", openOnExternalLinkInput],
     ["setting-auto-open", autoOpenInput],
+    ["setting-group-by-container", groupByContainerInput],
+    ["setting-container-group-order", containerGroupOrderSelect],
+    ["setting-container-group-order-row", containerGroupOrderRow],
     ["setting-shortcut", shortcutInput],
     ["shortcut-reset", resetBtn],
     ["shortcut-clear", clearBtn],
@@ -108,6 +134,9 @@ function createFakeOptionsDom() {
     openOnNewTabInput,
     openOnExternalLinkInput,
     autoOpenInput,
+    groupByContainerInput,
+    containerGroupOrderSelect,
+    containerGroupOrderRow,
     shortcutInput,
     resetBtn,
     clearBtn,
@@ -248,6 +277,8 @@ test("options page loads shortcut and toggle defaults, stored values, and permis
     openOnExternalLink: false,
     autoOpenSingleMatch: false,
     extensionEnabled: true,
+    groupTabsByContainer: false,
+    containerGroupOrder: "container-order",
     shortcut: "Ctrl+Shift+U",
   });
   ctrlA.destroy();
@@ -587,6 +618,8 @@ test("destroy unregisters all DOM, window, and storage listeners", async () => {
   assert.equal(dom.openOnNewTabInput.listeners.get("change").length, 1);
   assert.equal(dom.openOnExternalLinkInput.listeners.get("change").length, 1);
   assert.equal(dom.autoOpenInput.listeners.get("change").length, 1);
+  assert.equal(dom.groupByContainerInput.listeners.get("change").length, 1);
+  assert.equal(dom.containerGroupOrderSelect.listeners.get("change").length, 1);
   assert.equal(dom.shortcutInput.listeners.get("focus").length, 1);
   assert.equal(dom.shortcutInput.listeners.get("click").length, 1);
   assert.equal(dom.shortcutInput.listeners.get("blur").length, 1);
@@ -601,6 +634,8 @@ test("destroy unregisters all DOM, window, and storage listeners", async () => {
   assert.equal(dom.openOnNewTabInput.listeners.get("change").length, 0);
   assert.equal(dom.openOnExternalLinkInput.listeners.get("change").length, 0);
   assert.equal(dom.autoOpenInput.listeners.get("change").length, 0);
+  assert.equal(dom.groupByContainerInput.listeners.get("change").length, 0);
+  assert.equal(dom.containerGroupOrderSelect.listeners.get("change").length, 0);
   assert.equal(dom.shortcutInput.listeners.get("focus").length, 0);
   assert.equal(dom.shortcutInput.listeners.get("click").length, 0);
   assert.equal(dom.shortcutInput.listeners.get("blur").length, 0);
@@ -609,4 +644,65 @@ test("destroy unregisters all DOM, window, and storage listeners", async () => {
   assert.equal(dom.clearBtn.listeners.get("click").length, 0);
   assert.equal(dom.winListeners.get("focus").length, 0);
   assert.equal(mock.onChangedListeners.size, 0);
+});
+
+test("toggling groupTabsByContainer enables/disables containerGroupOrder dropdown, persists changes, and handles failures", async () => {
+  const dom = createFakeOptionsDom();
+  const mock = createMockOptionsBrowser();
+  const controller = await createOptionsController({
+    browserApi: mock.browserApi,
+    doc: dom.doc,
+    win: dom.win,
+  });
+
+  assert.equal(dom.groupByContainerInput.checked, false);
+  assert.equal(dom.containerGroupOrderSelect.value, "container-order");
+  assert.equal(dom.containerGroupOrderSelect.disabled, true);
+  assert.equal(dom.containerGroupOrderRow.classList.contains("setting-row--disabled"), true);
+
+  await dom.groupByContainerInput.toggle(true);
+  assert.equal(mock.localStore.groupTabsByContainer, true);
+  assert.equal(controller.getState().groupTabsByContainer, true);
+  assert.equal(dom.containerGroupOrderSelect.disabled, false);
+  assert.equal(dom.containerGroupOrderRow.classList.contains("setting-row--disabled"), false);
+  assert.equal(dom.statusEl.textContent, "Saved");
+
+  dom.containerGroupOrderSelect.value = "oldest-tab";
+  await dom.containerGroupOrderSelect.dispatch("change");
+  assert.equal(mock.localStore.containerGroupOrder, "oldest-tab");
+  assert.equal(controller.getState().containerGroupOrder, "oldest-tab");
+  assert.equal(dom.statusEl.textContent, "Saved");
+
+  mock.emitExternalChange(
+    {
+      groupTabsByContainer: { oldValue: true, newValue: false },
+      containerGroupOrder: { oldValue: "oldest-tab", newValue: "container-order" },
+    },
+    "local"
+  );
+  assert.equal(dom.groupByContainerInput.checked, false);
+  assert.equal(dom.containerGroupOrderSelect.disabled, true);
+  assert.equal(dom.containerGroupOrderSelect.value, "container-order");
+  assert.equal(controller.getState().groupTabsByContainer, false);
+  assert.equal(controller.getState().containerGroupOrder, "container-order");
+
+  controller.destroy();
+
+  // Write failure reverts dropdown value
+  const failDom = createFakeOptionsDom();
+  const failMock = createMockOptionsBrowser(
+    { groupTabsByContainer: true, containerGroupOrder: "container-order" },
+    { failWrite: true }
+  );
+  const failCtrl = await createOptionsController({
+    browserApi: failMock.browserApi,
+    doc: failDom.doc,
+    win: failDom.win,
+  });
+  failDom.containerGroupOrderSelect.value = "oldest-tab";
+  await failDom.containerGroupOrderSelect.dispatch("change");
+  assert.equal(failDom.containerGroupOrderSelect.value, "container-order");
+  assert.equal(failDom.statusEl.textContent, "Could not save setting");
+  assert.match(failDom.statusEl.className, /save-status--error/);
+  failCtrl.destroy();
 });
