@@ -259,20 +259,14 @@ test("createListRenderer renders lowercase <kbd> shortcut badges next to contain
   assert.equal(listEl.children[1].children[1].textContent, "Social");
 });
 
-test("createListRenderer renders right-side grab handles only on non-default rows when reorderable", () => {
+test("createListRenderer renders read-only rows without drag handles or reorder aria-description", () => {
   const { doc, listEl, emptyStateEl, searchInput } = createMinimalDom();
-  const pointerDowns = [];
-  const selected = [];
 
   const renderer = createListRenderer({
     doc,
     listEl,
     emptyStateEl,
     searchInput,
-    onSelectContainer: (id) => selected.push(id),
-    onHandlePointerDown: (event, itemEl, handleEl) => {
-      pointerDowns.push({ event, itemEl, handleEl });
-    },
   });
 
   const items = [
@@ -281,85 +275,12 @@ test("createListRenderer renders right-side grab handles only on non-default row
     { cookieStoreId: "firefox-default", name: "Default", isDefault: true },
   ];
 
-  renderer.render(items, 0, { reorderable: true });
-  assert.equal(
-    listEl.getAttribute("aria-description"),
-    "Use Alt plus Up or Down arrow to reorder containers"
-  );
-
-  // Non-default rows end with .container-drag-handle; Default row has no handle
-  const personalHandle = listEl.children[0].children.at(-1);
-  const workHandle = listEl.children[1].children.at(-1);
-  assert.equal(personalHandle.className, "container-drag-handle");
-  assert.equal(personalHandle.getAttribute("aria-hidden"), "true");
-  assert.equal(workHandle.className, "container-drag-handle");
-  assert.equal(
-    listEl.children[2].children.some((c) => c.className === "container-drag-handle"),
-    false
-  );
-
-  personalHandle.dispatchEvent({ type: "pointerdown", button: 0, clientY: 20 });
-  assert.equal(pointerDowns.length, 1);
-  assert.equal(pointerDowns[0].itemEl, listEl.children[0]);
-  assert.equal(pointerDowns[0].handleEl, personalHandle);
-
-  // Clicking the handle itself does not trigger onSelectContainer
-  let stopped = false;
-  let prevented = false;
-  personalHandle.dispatchEvent({
-    type: "click",
-    preventDefault: () => {
-      prevented = true;
-    },
-    stopPropagation: () => {
-      stopped = true;
-    },
-  });
-  assert.equal(prevented, true);
-  assert.equal(stopped, true);
-  assert.deepEqual(selected, []);
-
-  // Re-rendering with reorderable: false strips handles and aria-description
-  renderer.render(items, 0, { reorderable: false });
+  renderer.render(items, 0);
   assert.equal(listEl.getAttribute("aria-description"), null);
-  assert.equal(
-    listEl.children[0].children.some((c) => c.className === "container-drag-handle"),
-    false
-  );
-});
-
-test("createListRenderer syncItemIndices updates option IDs and hover index dynamically after DOM reorder", () => {
-  const { doc, listEl, emptyStateEl, searchInput } = createMinimalDom();
-  const hovered = [];
-
-  const renderer = createListRenderer({
-    doc,
-    listEl,
-    emptyStateEl,
-    searchInput,
-    onHoverIndex: (idx) => hovered.push(idx),
-  });
-
-  renderer.render(
-    [
-      { cookieStoreId: "c1", name: "Personal", isDefault: false },
-      { cookieStoreId: "c2", name: "Work", isDefault: false },
-      { cookieStoreId: "firefox-default", name: "Default", isDefault: true },
-    ],
-    0,
-    { reorderable: true }
-  );
-
-  // Swap first two children directly as moveBefore() would
-  const [first, second, third] = listEl.children;
-  listEl.children = [second, first, third];
-  renderer.syncItemIndices(1);
-
-  assert.equal(listEl.children[0].id, "container-option-0");
-  assert.equal(listEl.children[1].id, "container-option-1");
-  assert.equal(searchInput.getAttribute("aria-activedescendant"), "container-option-1");
-
-  first.dispatchEvent({ type: "mouseenter" });
-  second.dispatchEvent({ type: "mouseenter" });
-  assert.deepEqual(hovered, [1, 0]);
+  for (const row of listEl.children) {
+    assert.equal(
+      row.children.some((c) => c.className?.includes("drag-handle")),
+      false
+    );
+  }
 });

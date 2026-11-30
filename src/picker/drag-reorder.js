@@ -22,6 +22,9 @@ export { moveNodeBefore };
  *   win: Window,
  *   listEl: HTMLElement,
  *   scrollEl?: HTMLElement | null,
+ *   itemSelector?: string,
+ *   draggingClass?: string,
+ *   settlingClass?: string,
  *   onCommitReorder?: (fromIndex: number, targetIndex: number) => void,
  *   onCancelDrag?: (containerName: string) => void,
  * }} deps
@@ -31,6 +34,9 @@ export function createDragReorderController({
   win,
   listEl,
   scrollEl = null,
+  itemSelector = ".manage-item",
+  draggingClass = "manage-item--dragging",
+  settlingClass = "manage-item--settling",
   onCommitReorder,
   onCancelDrag,
 }) {
@@ -46,21 +52,8 @@ export function createDragReorderController({
   const cancelTimeout =
     typeof win?.clearTimeout === "function" ? win.clearTimeout.bind(win) : clearTimeout;
 
-  function getAllItems() {
-    return listEl ? [...listEl.querySelectorAll(".container-item")] : [];
-  }
-
   function getReorderableItems() {
-    return getAllItems().filter(
-      (el) => !el.classList?.contains("container-item--default")
-    );
-  }
-
-  function getDefaultItem() {
-    return (
-      getAllItems().find((el) => el.classList?.contains("container-item--default")) ??
-      null
-    );
+    return listEl ? [...listEl.querySelectorAll(itemSelector)] : [];
   }
 
   function prefersReducedMotion() {
@@ -125,7 +118,7 @@ export function createDragReorderController({
       listEl,
       scrollEl,
       otherItems,
-      defaultItem: getDefaultItem(),
+      defaultItem: null,
       fromIndex: activeDrag.fromIndex,
       targetIndex: nextTarget,
     });
@@ -185,7 +178,7 @@ export function createDragReorderController({
 
     let token = 0;
     if (isDraggedItem) {
-      el.classList?.toggle("container-item--settling", true);
+      el.classList?.toggle(settlingClass, true);
       token = ++settlingToken;
     }
 
@@ -197,7 +190,7 @@ export function createDragReorderController({
     if (isDraggedItem) {
       const clearSettling = () => {
         if (token === settlingToken && activeDrag?.itemEl !== el) {
-          el.classList?.toggle("container-item--settling", false);
+          el.classList?.toggle(settlingClass, false);
         }
       };
       if (anim?.finished && typeof anim.finished.then === "function") {
@@ -228,7 +221,7 @@ export function createDragReorderController({
     }
 
     doc?.documentElement?.classList?.toggle("is-dragging-container", false);
-    drag.itemEl.classList?.toggle("container-item--dragging", false);
+    drag.itemEl.classList?.toggle(draggingClass, false);
     clearDropMarker(listEl);
     return drag;
   }
@@ -306,7 +299,7 @@ export function createDragReorderController({
     }
 
     finishAnimations(itemEl);
-    itemEl.classList?.toggle("container-item--settling", false);
+    itemEl.classList?.toggle(settlingClass, false);
     settlingToken += 1;
 
     activeDrag = {
@@ -324,7 +317,7 @@ export function createDragReorderController({
     };
 
     doc?.documentElement?.classList?.toggle("is-dragging-container", true);
-    itemEl.classList?.toggle("container-item--dragging", true);
+    itemEl.classList?.toggle(draggingClass, true);
 
     doc?.addEventListener?.("pointermove", handlePointerMove);
     doc?.addEventListener?.("pointerup", handlePointerUp);
@@ -359,7 +352,7 @@ export function createDragReorderController({
     const itemEl = reorderableItems[fromIndex];
     const otherItems = reorderableItems.filter((_, idx) => idx !== fromIndex);
     const referenceNode =
-      targetIndex < otherItems.length ? otherItems[targetIndex] : getDefaultItem();
+      targetIndex < otherItems.length ? otherItems[targetIndex] : null;
 
     const reducedMotion = prefersReducedMotion();
     const beforeRects = new Map();

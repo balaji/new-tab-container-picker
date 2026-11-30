@@ -1,3 +1,5 @@
+import { createContainerIconElement } from "./list-renderer.js";
+
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 export const EDIT_ICON_PATHS = [
@@ -96,4 +98,164 @@ export function renderRadioGroup(
   }
   groupEl.replaceChildren(...nodes);
   return inputs;
+}
+
+/**
+ * Create a keyboard-accessible drag handle button for a Manage Containers row.
+ * @param {Document} doc
+ * @param {string} containerName
+ * @param {(event: PointerEvent, handleEl: HTMLButtonElement) => void} onPointerDown
+ * @returns {HTMLButtonElement}
+ */
+export function createDragHandleElement(doc, containerName, onPointerDown) {
+  const handleEl = doc.createElement("button");
+  handleEl.type = "button";
+  handleEl.className = "manage-drag-handle";
+  handleEl.setAttribute(
+    "aria-label",
+    containerName ? `Reorder ${containerName}` : "Reorder container"
+  );
+  handleEl.setAttribute(
+    "aria-description",
+    "Drag to reorder, or use Up and Down arrow keys"
+  );
+  handleEl.setAttribute("title", "Drag to reorder (or Up / Down arrow)");
+
+  const svg = doc.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("class", "manage-drag-handle-icon");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("fill", "currentColor");
+  svg.setAttribute("aria-hidden", "true");
+
+  const dotPositions = [
+    [5.5, 4],
+    [10.5, 4],
+    [5.5, 8],
+    [10.5, 8],
+    [5.5, 12],
+    [10.5, 12],
+  ];
+  for (const [cx, cy] of dotPositions) {
+    const circle = doc.createElementNS(SVG_NS, "circle");
+    circle.setAttribute("cx", String(cx));
+    circle.setAttribute("cy", String(cy));
+    circle.setAttribute("r", "1.25");
+    svg.append(circle);
+  }
+
+  handleEl.append(svg);
+  handleEl.addEventListener("pointerdown", (event) => {
+    onPointerDown?.(event, handleEl);
+  });
+  return handleEl;
+}
+
+/**
+ * Render the list of custom containers inside the Manage Containers view.
+ * @param {Document} doc
+ * @param {{
+ *   listEl: HTMLElement | null,
+ *   emptyEl: HTMLElement | null,
+ *   containers: Array<object>,
+ *   reorderable: boolean,
+ *   onEdit: (container: object, triggerEl: HTMLElement) => void,
+ *   onDelete: (container: object, triggerEl: HTMLElement) => void,
+ *   onHandlePointerDown?: (event: PointerEvent, itemEl: HTMLElement, handleEl: HTMLElement) => void,
+ * }} options
+ */
+export function renderManageContainerList(
+  doc,
+  { listEl, emptyEl, containers, reorderable, onEdit, onDelete, onHandlePointerDown }
+) {
+  if (!listEl) return;
+  const customContainers = containers.filter((c) => !c.isDefault);
+  const fragment = doc.createDocumentFragment();
+
+  for (const container of customContainers) {
+    const li = doc.createElement("li");
+    li.className = "manage-item";
+    li.dataset.cookieStoreId = container.cookieStoreId;
+    li.dataset.containerName = String(container.name ?? "");
+    if (container.colorCode) {
+      li.style?.setProperty?.("--container-color", container.colorCode);
+    }
+
+    if (reorderable) {
+      const handleEl = createDragHandleElement(
+        doc,
+        String(container.name ?? ""),
+        (event, btn) => onHandlePointerDown?.(event, li, btn)
+      );
+      li.append(handleEl);
+    }
+
+    const nameEl = doc.createElement("span");
+    nameEl.className = "manage-item-name";
+    nameEl.textContent = String(container.name ?? "");
+
+    const actionsEl = doc.createElement("div");
+    actionsEl.className = "manage-item-actions";
+    const editBtn = createRowActionButton(doc, {
+      label: `Edit ${container.name}`,
+      className: "manage-row-button",
+      iconPaths: EDIT_ICON_PATHS,
+      onClick: () => onEdit(container, editBtn),
+    });
+    const deleteBtn = createRowActionButton(doc, {
+      label: `Delete ${container.name}`,
+      className: "manage-row-button manage-row-button--danger",
+      iconPaths: DELETE_ICON_PATHS,
+      onClick: () => onDelete(container, deleteBtn),
+    });
+
+    actionsEl.append(editBtn, deleteBtn);
+    li.append(createContainerIconElement(doc, container), nameEl, actionsEl);
+    fragment.append(li);
+  }
+
+  listEl.replaceChildren(fragment);
+  const isEmpty = customContainers.length === 0;
+  listEl.hidden = isEmpty;
+  if (emptyEl) emptyEl.hidden = !isEmpty;
+}
+
+/**
+ * Find the drag-handle button for a given container ID inside the Manage list.
+ * @param {HTMLElement | null} listEl
+ * @param {string} cookieStoreId
+ * @returns {HTMLElement | null}
+ */
+export function findManageDragHandle(listEl, cookieStoreId) {
+  if (!listEl || !cookieStoreId) return null;
+  const rows = Array.from(listEl.querySelectorAll(".manage-item"));
+  const targetRow = rows.find((el) => el.dataset?.cookieStoreId === cookieStoreId);
+  if (!targetRow) return null;
+  return (
+    Array.from(targetRow.children ?? []).find((el) =>
+      el.classList?.contains("manage-drag-handle")
+    ) ?? null
+  );
+}
+
+/**
+ * Render a container badge preview inside the Manage add/edit or delete view.
+ * @param {Document} doc
+ * @param {HTMLElement | null} targetEl
+ * @param {{ name?: string, color?: string, colorCode?: string | null, icon?: string, iconUrl?: string | null }} container
+ * @param {{ colors: ReadonlyArray<object>, icons: ReadonlyArray<object> }} options
+ */
+export function renderManagePreviewBadge(doc, targetEl, container, { colors, icons }) {
+  if (!targetEl) return;
+  const colorCode =
+    container.colorCode ??
+    colors.find((c) => c.color === container.color)?.colorCode ??
+    "#37adff";
+  const iconUrl =
+    container.iconUrl ?? icons.find((i) => i.icon === container.icon)?.iconUrl ?? null;
+  targetEl.style?.setProperty?.("--container-color", colorCode);
+  const iconEl = createContainerIconElement(doc, { isDefault: false, iconUrl });
+  const nameEl = doc.createElement("span");
+  nameEl.className = "manage-preview-name";
+  nameEl.textContent = container.name || "Container name";
+  targetEl.replaceChildren(iconEl, nameEl);
 }

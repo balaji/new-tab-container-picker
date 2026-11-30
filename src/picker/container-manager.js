@@ -4,14 +4,15 @@ import {
   DEFAULT_CONTAINER_ICONS,
   SAFE_CONTAINER_ICON_URL_RE,
 } from "../lib/containers.js";
-import { createContainerIconElement } from "./list-renderer.js";
+import { createDragReorderController } from "./drag-reorder.js";
 import {
   applyFallbackContainerChange,
-  createRowActionButton,
-  DELETE_ICON_PATHS,
-  EDIT_ICON_PATHS,
+  findManageDragHandle,
+  renderManageContainerList,
+  renderManagePreviewBadge,
   renderRadioGroup,
 } from "./manage-renderer.js";
+import { createReorderCoordinator } from "./reorder-coordinator.js";
 
 const SAVE_CONTAINER_ERROR = "Couldn\u2019t save the container. Try again.";
 const DELETE_CONTAINER_ERROR = "Couldn\u2019t delete the container. Try again.";
@@ -20,6 +21,7 @@ const DELETE_CONTAINER_ERROR = "Couldn\u2019t delete the container. Try again.";
  * Manage the inline Manage Containers view (list, add/edit form, and delete confirmation).
  * @param {{
  *   doc: Document,
+ *   win?: Window,
  *   client: object,
  *   announcer: { announceImmediate: (text: string) => void },
  *   getContainers: () => Array<object>,
@@ -30,6 +32,7 @@ const DELETE_CONTAINER_ERROR = "Couldn\u2019t delete the container. Try again.";
  */
 export function createContainerManager({
   doc,
+  win = globalThis.window,
   client,
   announcer,
   getContainers,
@@ -82,6 +85,53 @@ export function createContainerManager({
 
   const listeners = createListenerRegistry();
 
+  const dragReorder = createDragReorderController({
+    doc,
+    win,
+    listEl,
+    scrollEl: listEl?.parentElement ?? null,
+    onCommitReorder: (fromIndex, targetIndex) =>
+      reorderCoordinator.commitReorder(fromIndex, targetIndex),
+    onCancelDrag: (containerName) => {
+      announcer.announceImmediate(
+        containerName ? `Reordering ${containerName} canceled` : "Reordering canceled"
+      );
+    },
+  });
+
+  const reorderCoordinator = createReorderCoordinator({
+    client,
+    announcer,
+    getState: () => ({
+      containers: getContainers(),
+      isManageListOpen: subview === "list",
+      mutating,
+      destroyed,
+    }),
+    onContainersReordered: (nextContainers) => {
+      onContainersChanged?.(nextContainers);
+    },
+    onRollback: (restoredContainers, movedCookieStoreId) => {
+      onContainersChanged?.(restoredContainers);
+      if (subview !== "list") {
+        return;
+      }
+      const hadListFocus = Boolean(doc.activeElement?.closest?.(".manage-item"));
+      renderManageList();
+      if (!hadListFocus) {
+        return;
+      }
+      const handleEl = findManageDragHandle(listEl, movedCookieStoreId);
+      if (handleEl) {
+        handleEl.focus?.({ preventScroll: true });
+      } else {
+        titleEl?.focus?.();
+      }
+    },
+    setErrorMessage,
+    animateDomMove: dragReorder.animateMove,
+  });
+
   function getOptions() {
     return (
       supportedOptions ?? {
@@ -112,22 +162,7 @@ export function createContainerManager({
   }
 
   function renderPreviewBadge(targetEl, container) {
-    if (!targetEl) return;
-    const { colors, icons } = getOptions();
-    const colorCode =
-      container.colorCode ??
-      colors.find((c) => c.color === container.color)?.colorCode ??
-      "#37adff";
-    const iconUrl =
-      container.iconUrl ??
-      icons.find((i) => i.icon === container.icon)?.iconUrl ??
-      null;
-    targetEl.style?.setProperty?.("--container-color", colorCode);
-    const iconEl = createContainerIconElement(doc, { isDefault: false, iconUrl });
-    const nameEl = doc.createElement("span");
-    nameEl.className = "manage-preview-name";
-    nameEl.textContent = container.name || "Container name";
-    targetEl.replaceChildren(iconEl, nameEl);
+    renderManagePreviewBadge(doc, targetEl, container, getOptions());
   }
 
   function updateFormPreview() {
@@ -181,6 +216,7 @@ export function createContainerManager({
   }
 
   function showSubview(nextSubview) {
+    dragReorder.cancelActiveDrag({ announce: false });
     subview = nextSubview;
     if (listPanel) listPanel.hidden = nextSubview !== "list";
     if (formEl) formEl.hidden = nextSubview !== "form";
@@ -189,46 +225,23 @@ export function createContainerManager({
   }
 
   function renderManageList() {
-    if (!listEl) return;
-    const customContainers = getContainers().filter((c) => !c.isDefault);
-    const fragment = doc.createDocumentFragment();
-
-    for (const container of customContainers) {
-      const li = doc.createElement("li");
-      li.className = "manage-item";
-      li.dataset.cookieStoreId = container.cookieStoreId;
-      if (container.colorCode) {
-        li.style?.setProperty?.("--container-color", container.colorCode);
-      }
-
-      const nameEl = doc.createElement("span");
-      nameEl.className = "manage-item-name";
-      nameEl.textContent = String(container.name ?? "");
-
-      const actionsEl = doc.createElement("div");
-      actionsEl.className = "manage-item-actions";
-      const editBtn = createRowActionButton(doc, {
-        label: `Edit ${container.name}`,
-        className: "manage-row-button",
-        iconPaths: EDIT_ICON_PATHS,
-        onClick: () => openForm(container, editBtn),
-      });
-      const deleteBtn = createRowActionButton(doc, {
-        label: `Delete ${container.name}`,
-        className: "manage-row-button manage-row-button--danger",
-        iconPaths: DELETE_ICON_PATHS,
-        onClick: () => openDeleteConfirm(container, deleteBtn),
-      });
-
-      actionsEl.append(editBtn, deleteBtn);
-      li.append(createContainerIconElement(doc, container), nameEl, actionsEl);
-      fragment.append(li);
-    }
-
-    listEl.replaceChildren(fragment);
-    const isEmpty = customContainers.length === 0;
-    listEl.hidden = isEmpty;
-    if (emptyEl) emptyEl.hidden = !isEmpty;
+    renderManageContainerList(doc, {
+      listEl,
+      emptyEl,
+      containers: getContainers(),
+      reorderable: reorderCoordinator.canReorder(),
+      onEdit: (container, editBtn) => {
+        if (!dragReorder.shouldSuppressClick()) {
+          openForm(container, editBtn);
+        }
+      },
+      onDelete: (container, deleteBtn) => {
+        if (!dragReorder.shouldSuppressClick()) {
+          openDeleteConfirm(container, deleteBtn);
+        }
+      },
+      onHandlePointerDown: dragReorder.handlePointerDown,
+    });
   }
 
   function showListView({ focusTarget = titleEl } = {}) {
@@ -309,6 +322,7 @@ export function createContainerManager({
       const nextContainers = reloaded ?? fallbackUpdater(getContainers(), result);
       onContainersChanged?.(nextContainers);
       if (destroyed) return;
+      mutating = false;
       announcer.announceImmediate(successText);
       showListView({ focusTarget: titleEl });
     } finally {
@@ -362,6 +376,7 @@ export function createContainerManager({
 
   function close({ restoreFocus = true } = {}) {
     if (subview === "closed") return;
+    dragReorder.cancelActiveDrag({ announce: false });
     subview = "closed";
     editingId = null;
     deletingContainer = null;
@@ -391,6 +406,49 @@ export function createContainerManager({
     }
   }
 
+  function handleManageKeyDown(event) {
+    if (
+      subview !== "list" ||
+      dragReorder.isDragging() ||
+      !reorderCoordinator.canReorder()
+    ) {
+      return;
+    }
+    if (event.ctrlKey || event.metaKey || event.shiftKey) {
+      return;
+    }
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") {
+      return;
+    }
+
+    const target = event.target ?? doc.activeElement;
+    const itemEl = target?.closest?.(".manage-item");
+    if (!itemEl) {
+      return;
+    }
+    const isHandle = Boolean(target?.closest?.(".manage-drag-handle"));
+    if (!isHandle && !event.altKey) {
+      return;
+    }
+
+    const delta = event.key === "ArrowDown" ? 1 : -1;
+    if (reorderCoordinator.handleKeyboardReorder(itemEl, delta, target)) {
+      event.preventDefault?.();
+    }
+  }
+
+  listeners.addDom(doc, "keydown", handleManageKeyDown);
+  listeners.addDom(listEl, "focusin", (event) => {
+    const target = event?.target;
+    if (!target?.matches?.(":focus-visible")) {
+      return;
+    }
+    const itemEl = target.closest?.(".manage-item");
+    if (!itemEl || itemEl.getAnimations?.().length > 0) {
+      return;
+    }
+    itemEl.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  });
   listeners.addDom(backBtn, "click", () => {
     if (subview === "form" || subview === "delete") returnToList();
     else if (subview === "list") close();
@@ -422,6 +480,9 @@ export function createContainerManager({
         return true;
       }
       if (subview === "list") {
+        if (dragReorder.cancelActiveDrag()) {
+          return true;
+        }
         close();
         return true;
       }
@@ -429,6 +490,7 @@ export function createContainerManager({
     },
     destroy: () => {
       destroyed = true;
+      dragReorder.destroy();
       listeners.clear();
     },
   };

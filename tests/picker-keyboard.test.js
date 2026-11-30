@@ -26,8 +26,6 @@ test("createKeyboardHandler handles navigation, confirmation, escape, settings f
   const events = [];
   let focusCalls = 0;
   let itemCount = 3;
-  let activeDrag = false;
-  let canReorder = true;
   let suspended = false;
 
   const handleKeyDown = createKeyboardHandler({
@@ -47,41 +45,10 @@ test("createKeyboardHandler handles navigation, confirmation, escape, settings f
     },
     getItemCount: () => itemCount,
     onMove: (d) => events.push(["move", d]),
-    onReorder: (d) => {
-      if (!canReorder) return false;
-      events.push(["reorder", d]);
-      return true;
-    },
     onJump: (e) => events.push(["jump", e]),
     onConfirm: () => events.push(["confirm"]),
-    onCancelDrag: () => {
-      if (!activeDrag) return false;
-      activeDrag = false;
-      events.push(["cancel-drag"]);
-      return true;
-    },
     onCancel: () => events.push(["cancel"]),
   });
-
-  // Escape cancels drag first without invoking onCancel when drag is active
-  activeDrag = true;
-  const escDrag = makeKeyEvent("Escape");
-  handleKeyDown(escDrag);
-  assert.equal(escDrag.prevented, true);
-  assert.equal(activeDrag, false);
-
-  // Alt+ArrowDown / Alt+ArrowUp reorder when allowed
-  const altDown = makeKeyEvent("ArrowDown", { altKey: true });
-  const altUp = makeKeyEvent("ArrowUp", { altKey: true });
-  handleKeyDown(altDown);
-  handleKeyDown(altUp);
-  assert.equal(altDown.prevented, true);
-  assert.equal(altUp.prevented, true);
-
-  canReorder = false;
-  const blockedAltDown = makeKeyEvent("ArrowDown", { altKey: true });
-  handleKeyDown(blockedAltDown);
-  assert.equal(blockedAltDown.prevented, false);
 
   // Escape
   const esc = makeKeyEvent("Escape");
@@ -93,6 +60,14 @@ test("createKeyboardHandler handles navigation, confirmation, escape, settings f
   handleKeyDown(makeKeyEvent("n", { ctrlKey: true }));
   handleKeyDown(makeKeyEvent("ArrowUp"));
   handleKeyDown(makeKeyEvent("p", { ctrlKey: true }));
+
+  // Alt+ArrowDown / Alt+ArrowUp still navigate without triggering reorder in read-only picker
+  const altDown = makeKeyEvent("ArrowDown", { altKey: true });
+  const altUp = makeKeyEvent("ArrowUp", { altKey: true });
+  handleKeyDown(altDown);
+  handleKeyDown(altUp);
+  assert.equal(altDown.prevented, true);
+  assert.equal(altUp.prevented, true);
 
   // Home / End when search input is empty
   handleKeyDown(makeKeyEvent("Home"));
@@ -170,13 +145,12 @@ test("createKeyboardHandler handles navigation, confirmation, escape, settings f
   assert.equal(homeEmpty.prevented, false);
 
   assert.deepEqual(events, [
-    ["cancel-drag"],
-    ["reorder", 1],
-    ["reorder", -1],
     ["cancel"],
     ["move", 1],
     ["move", 1],
     ["move", -1],
+    ["move", -1],
+    ["move", 1],
     ["move", -1],
     ["jump", "start"],
     ["jump", "end"],

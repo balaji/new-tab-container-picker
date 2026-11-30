@@ -23,8 +23,13 @@ export function createManagePickerFakeDom(search = "") {
 
   const manageListPanel = new FakeElement("div", doc);
   manageListPanel.id = "manage-list-panel";
+  const manageListWrapper = new FakeElement("div", doc);
+  manageListWrapper.className = "manage-list-wrapper";
+  manageListWrapper.offsetHeight = 360;
+  manageListWrapper.clientHeight = 360;
   const manageListEl = new FakeElement("ul", doc);
   manageListEl.id = "manage-container-list";
+  manageListWrapper.append(manageListEl);
   const origReplace = manageListEl.replaceChildren.bind(manageListEl);
   manageListEl.replaceChildren = (fragment) => {
     origReplace(...(fragment.children ?? [fragment]));
@@ -99,6 +104,7 @@ export function createManagePickerFakeDom(search = "") {
     manageTitleEl,
     manageAddBtn,
     manageListPanel,
+    manageListWrapper,
     manageListEl,
     manageEmptyEl,
     manageForm,

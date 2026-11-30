@@ -14,11 +14,9 @@ import {
 } from "../lib/settings.js";
 import { createStatusAnnouncer } from "./announcer.js";
 import { createContainerManager } from "./container-manager.js";
-import { createDragReorderController } from "./drag-reorder.js";
 import { createKeyboardHandler } from "./keyboard-handler.js";
 import { createListRenderer } from "./list-renderer.js";
 import { createPickerClient } from "./picker-client.js";
-import { createReorderCoordinator } from "./reorder-coordinator.js";
 
 const FOCUS_FALLBACK_DELAY_MS = 50;
 const DEFAULT_EMPTY_STATE_TEXT = "No matching containers";
@@ -88,7 +86,6 @@ export async function createPickerController(deps = {}) {
   function renderList(hasQuery) {
     listRenderer.render(filteredContainers, activeIndex, {
       shortcutChars: getActiveShortcutChars(hasQuery),
-      reorderable: reorderCoordinator.canReorder(hasQuery),
     });
   }
 
@@ -237,20 +234,6 @@ export async function createPickerController(deps = {}) {
     renderList(hasQuery);
   }
 
-  const dragReorder = createDragReorderController({
-    doc,
-    win,
-    listEl,
-    scrollEl: listEl?.parentElement ?? null,
-    onCommitReorder: (fromIndex, targetIndex) =>
-      reorderCoordinator.commitReorder(fromIndex, targetIndex),
-    onCancelDrag: (containerName) => {
-      announcer.announceImmediate(
-        containerName ? `Reordering ${containerName} canceled` : "Reordering canceled"
-      );
-    },
-  });
-
   const listRenderer = createListRenderer({
     doc,
     listEl,
@@ -263,39 +246,11 @@ export async function createPickerController(deps = {}) {
       }
     },
     onSelectContainer: pickContainer,
-    onHandlePointerDown: dragReorder.handlePointerDown,
-    isPointerDragging: dragReorder.isDragging,
-    shouldSuppressClick: dragReorder.shouldSuppressClick,
-  });
-
-  const reorderCoordinator = createReorderCoordinator({
-    client,
-    announcer,
-    getState: () => ({
-      allContainers,
-      filteredContainers,
-      activeIndex,
-      unavailableReason,
-      destroyed,
-      hasQuery: (searchInput?.value ?? "").trim().length > 0,
-    }),
-    applyReorderedState: (nextContainers, nextActiveIndex) => {
-      setContainers(nextContainers);
-      filteredContainers = nextContainers.slice();
-      activeIndex = nextActiveIndex;
-    },
-    onRollback: (restoredContainers, preferredCookieStoreId) => {
-      setContainers(restoredContainers);
-      renderCurrentList(preferredCookieStoreId);
-    },
-    setErrorMessage,
-    focusSearchInput,
-    animateDomMove: dragReorder.animateMove,
-    syncItemIndices: listRenderer.syncItemIndices,
   });
 
   const containerManager = createContainerManager({
     doc,
+    win,
     client,
     announcer,
     getContainers: () => allContainers,
@@ -317,7 +272,6 @@ export async function createPickerController(deps = {}) {
     if (client.isSettled() || unavailableReason) {
       return;
     }
-    dragReorder.cancelActiveDrag({ announce: false });
     const query = searchInput.value;
     const hasQuery = query.trim().length > 0;
     filteredContainers = filterContainers(allContainers, query);
@@ -354,7 +308,6 @@ export async function createPickerController(deps = {}) {
       activeIndex = getNextIndex(activeIndex, delta, filteredContainers.length);
       listRenderer.updateActiveHighlight(activeIndex, { scroll: true });
     },
-    onReorder: reorderCoordinator.handleKeyboardReorder,
     onJump(edge) {
       activeIndex = edge === "start" ? 0 : filteredContainers.length - 1;
       listRenderer.updateActiveHighlight(activeIndex, { scroll: true });
@@ -364,7 +317,6 @@ export async function createPickerController(deps = {}) {
         pickContainer(filteredContainers[activeIndex].cookieStoreId);
       }
     },
-    onCancelDrag: () => dragReorder.cancelActiveDrag(),
     onCancel: () => client.cancelEscape(),
   });
 
@@ -382,7 +334,6 @@ export async function createPickerController(deps = {}) {
   listeners.addDom(regroupBtn, "click", client.regroupCurrentWindow);
   listeners.addDom(manageBtn, "click", () => {
     if (unavailableReason || !client.canManage) return;
-    dragReorder.cancelActiveDrag({ announce: false });
     containerManager.open();
   });
   listeners.addEvent(browserApi?.storage?.onChanged, handleStorageChanged);
@@ -412,7 +363,6 @@ export async function createPickerController(deps = {}) {
       focusTimerId = null;
     }
     containerManager.destroy();
-    dragReorder.destroy();
     announcer.clear();
     listeners.clear();
   }

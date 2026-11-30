@@ -2,6 +2,12 @@
 
 A lightweight **Manifest V3** Firefox extension for opening new tabs in any Firefox Multi-Account Container via a fast, keyboard-searchable picker — on demand with a customizable keyboard shortcut or toolbar button, and optionally directly inside every new tab (`Cmd+T` / `Ctrl+T`).
 
+<p>
+  <a href="https://addons.mozilla.org/en-US/firefox/addon/new-tab-container-picker/">
+    <img src="assets/add-to-firefox.svg" alt="Add to Firefox" height="56" />
+  </a>
+</p>
+
 ## Why this exists?
 
 Firefox already provides a way to always ask for a container while opening a new tab, but it works only on mouse click, the option in settings is literally called `privacy.userContext.newTabContainerOnLeftClick.enabled`

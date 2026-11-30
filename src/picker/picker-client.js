@@ -394,7 +394,7 @@ export function createPickerClient({
    */
   function reorderContainer(cookieStoreId, targetIndex) {
     if (isPreviewMode) {
-      return Promise.resolve({ ok: true });
+      return Promise.resolve(previewStore.move(cookieStoreId, targetIndex));
     }
     const run = reorderQueue.then(() =>
       moveContainerPosition(
