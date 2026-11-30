@@ -45,7 +45,10 @@ test("normalizeContainerShortcutsMap deduplicates values, skips forbidden keys, 
   assert.deepEqual(normalizeContainerShortcutsMap(null), {});
   assert.deepEqual(normalizeContainerShortcutsMap(["a"]), {});
 
-  assert.equal(areContainerShortcutsEqual({ c1: "x", c2: "y" }, { c2: "y", c1: "x" }), true);
+  assert.equal(
+    areContainerShortcutsEqual({ c1: "x", c2: "y" }, { c2: "y", c1: "x" }),
+    true
+  );
   assert.equal(areContainerShortcutsEqual({ c1: "x" }, { c1: "y" }), false);
   assert.equal(areContainerShortcutsEqual({ c1: "x" }, { c1: "x", c2: "y" }), false);
   assert.equal(areContainerShortcutsEqual(null, {}), true);
@@ -166,8 +169,14 @@ test("findCustomShortcutMatch and pruneContainerShortcuts behave cleanly", () =>
     tech: "t",
     "deleted-id": "z",
   };
-  assert.equal(findCustomShortcutMatch(TECH_SET, "t", shortcuts)?.cookieStoreId, "tech");
-  assert.equal(findCustomShortcutMatch(TECH_SET, " T ", shortcuts)?.cookieStoreId, "tech");
+  assert.equal(
+    findCustomShortcutMatch(TECH_SET, "t", shortcuts)?.cookieStoreId,
+    "tech"
+  );
+  assert.equal(
+    findCustomShortcutMatch(TECH_SET, " T ", shortcuts)?.cookieStoreId,
+    "tech"
+  );
   assert.equal(findCustomShortcutMatch(TECH_SET, "te", shortcuts), null);
   assert.equal(findCustomShortcutMatch(TECH_SET, "z", shortcuts), null);
 

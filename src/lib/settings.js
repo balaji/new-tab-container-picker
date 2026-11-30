@@ -161,7 +161,11 @@ export async function saveSettings(storageArea, partial) {
   }
 
   const rawShortcuts = partial[STORAGE_KEY_CONTAINER_SHORTCUTS];
-  if (rawShortcuts && typeof rawShortcuts === "object" && !Array.isArray(rawShortcuts)) {
+  if (
+    rawShortcuts &&
+    typeof rawShortcuts === "object" &&
+    !Array.isArray(rawShortcuts)
+  ) {
     updates[STORAGE_KEY_CONTAINER_SHORTCUTS] =
       normalizeContainerShortcutsMap(rawShortcuts);
   }

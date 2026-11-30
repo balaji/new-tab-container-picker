@@ -228,9 +228,7 @@ export function createManageForm({
       doc,
       previewEl,
       {
-        name: isDefaultMode
-          ? "Default"
-          : nameInput?.value?.trim() || "Container name",
+        name: isDefaultMode ? "Default" : nameInput?.value?.trim() || "Container name",
         color: getSelectedColor(),
         icon: getSelectedIcon(),
         isDefault: isDefaultMode,
@@ -271,9 +269,7 @@ export function createManageForm({
 
     if (nameInput) nameInput.value = container?.name ?? "";
     if (shortcutInput) {
-      shortcutInput.value = editingId
-        ? (getCustomShortcuts()?.[editingId] ?? "")
-        : "";
+      shortcutInput.value = editingId ? (getCustomShortcuts()?.[editingId] ?? "") : "";
     }
 
     if (!isDefaultMode) {
@@ -374,9 +370,7 @@ export function createManageForm({
           ? client.updateContainer(targetId, details)
           : client.createContainer(details),
       errorText: SAVE_CONTAINER_ERROR,
-      successText: targetId
-        ? `Updated container ${name}`
-        : `Created container ${name}`,
+      successText: targetId ? `Updated container ${name}` : `Created container ${name}`,
       fallbackUpdater: (prev, result) =>
         applyFallbackContainerChange(prev, targetId, result.container),
       onAfterContainersUpdated: async (result, nextContainers) => {

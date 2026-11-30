@@ -136,7 +136,9 @@ export function resolveContainerShortcuts(containers, customShortcuts = null) {
     if (typeof key !== "string" || key.length === 0) {
       continue;
     }
-    const ch = normalizeContainerShortcutChar(readRawCustomShortcut(customShortcuts, key));
+    const ch = normalizeContainerShortcutChar(
+      readRawCustomShortcut(customShortcuts, key)
+    );
     if (ch && !claimedChars.has(ch)) {
       claimedChars.add(ch);
       custom.set(key, ch);

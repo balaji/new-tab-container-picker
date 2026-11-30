@@ -361,7 +361,9 @@ export function renderManagePreviewBadge(doc, targetEl, container, { colors, ico
 
   const iconUrl = isDefault
     ? null
-    : (container.iconUrl ?? icons.find((i) => i.icon === container.icon)?.iconUrl ?? null);
+    : (container.iconUrl ??
+      icons.find((i) => i.icon === container.icon)?.iconUrl ??
+      null);
   const iconEl = createContainerIconElement(doc, { isDefault, iconUrl });
   const nameEl = doc.createElement("span");
   nameEl.className = "manage-preview-name";

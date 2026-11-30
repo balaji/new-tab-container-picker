@@ -186,9 +186,8 @@ export async function createPickerController(deps = {}) {
     }
     if (changedKeys.has(STORAGE_KEY_CONTAINER_SHORTCUTS)) {
       customShortcuts =
-        /** @type {Record<string, string>} */ (
-          next[STORAGE_KEY_CONTAINER_SHORTCUTS]
-        ) ?? {};
+        /** @type {Record<string, string>} */ (next[STORAGE_KEY_CONTAINER_SHORTCUTS]) ??
+        {};
       syncShortcuts();
       containerManager.onShortcutsChanged?.();
     }
@@ -323,8 +322,7 @@ export async function createPickerController(deps = {}) {
       : null;
     if (autoOpenSingleMatch && hasQuery && !composing) {
       const autoTarget =
-        customMatch ??
-        (filteredContainers.length === 1 ? filteredContainers[0] : null);
+        customMatch ?? (filteredContainers.length === 1 ? filteredContainers[0] : null);
       if (autoTarget) {
         announcer.clear();
         pickContainer(autoTarget.cookieStoreId);
