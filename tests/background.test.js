@@ -14,6 +14,9 @@ function createEventEmitter() {
     hasListener(fn) {
       return listeners.has(fn);
     },
+    listenerCount() {
+      return listeners.size;
+    },
     async emit(...args) {
       const results = [];
       for (const fn of [...listeners]) {
@@ -1755,4 +1758,50 @@ test("19. Switching containerGroupOrder to oldest-tab re-sorts groups by oldest 
   );
 
   controller.destroy();
+});
+
+test("20. destroy unregisters all browser event listeners cleanly", async () => {
+  const mock = createMockBrowser({
+    localStorage: { openOnExternalLink: true },
+    permissions: ["tabs", "sessions", "webRequest", "webRequestBlocking"],
+    origins: ["http://*/*", "https://*/*"],
+  });
+  attachTabGroupsToMock(mock);
+
+  const controller = createBackgroundController(mock.browser);
+  await controller.ensureInitialized();
+
+  assert.equal(mock.browser.tabs.onCreated.listenerCount(), 1);
+  assert.equal(mock.browser.tabs.onUpdated.listenerCount(), 1);
+  assert.equal(mock.browser.tabs.onRemoved.listenerCount(), 1);
+  assert.equal(mock.browser.tabs.onAttached.listenerCount(), 1);
+  assert.equal(mock.browser.tabs.onDetached.listenerCount(), 1);
+  assert.equal(mock.browser.tabGroups.onRemoved.listenerCount(), 1);
+  assert.equal(mock.browser.windows.onRemoved.listenerCount(), 1);
+  assert.equal(mock.browser.sessions.onChanged.listenerCount(), 1);
+  assert.equal(mock.browser.permissions.onAdded.listenerCount(), 1);
+  assert.equal(mock.browser.permissions.onRemoved.listenerCount(), 1);
+  assert.equal(mock.browser.storage.onChanged.listenerCount(), 1);
+  assert.equal(mock.browser.runtime.onMessage.listenerCount(), 1);
+  assert.equal(mock.browser.runtime.onInstalled.listenerCount(), 1);
+  assert.equal(mock.browser.runtime.onStartup.listenerCount(), 1);
+  assert.equal(mock.webRequestListeners.size, 1);
+
+  controller.destroy();
+
+  assert.equal(mock.browser.tabs.onCreated.listenerCount(), 0);
+  assert.equal(mock.browser.tabs.onUpdated.listenerCount(), 0);
+  assert.equal(mock.browser.tabs.onRemoved.listenerCount(), 0);
+  assert.equal(mock.browser.tabs.onAttached.listenerCount(), 0);
+  assert.equal(mock.browser.tabs.onDetached.listenerCount(), 0);
+  assert.equal(mock.browser.tabGroups.onRemoved.listenerCount(), 0);
+  assert.equal(mock.browser.windows.onRemoved.listenerCount(), 0);
+  assert.equal(mock.browser.sessions.onChanged.listenerCount(), 0);
+  assert.equal(mock.browser.permissions.onAdded.listenerCount(), 0);
+  assert.equal(mock.browser.permissions.onRemoved.listenerCount(), 0);
+  assert.equal(mock.browser.storage.onChanged.listenerCount(), 0);
+  assert.equal(mock.browser.runtime.onMessage.listenerCount(), 0);
+  assert.equal(mock.browser.runtime.onInstalled.listenerCount(), 0);
+  assert.equal(mock.browser.runtime.onStartup.listenerCount(), 0);
+  assert.equal(mock.webRequestListeners.size, 0);
 });

@@ -1,0 +1,40 @@
+:root {
+  color-scheme: light dark;
+
+  --surface-page: light-dark(#f0f0f4, #15141a);
+  --surface-canvas: light-dark(#f9f9fb, #1c1b22);
+  --surface-header: light-dark(#ffffff, #23222b);
+  --surface-footer: light-dark(#f3f3f7, #17161c);
+  --surface-row: light-dark(rgba(21, 20, 26, 0.03), rgba(251, 251, 254, 0.04));
+  --surface-row-hover: light-dark(rgba(21, 20, 26, 0.06), rgba(251, 251, 254, 0.08));
+  --surface-control: light-dark(#ffffff, #2b2a33);
+  --surface-control-hover: light-dark(rgba(21, 20, 26, 0.07), rgba(251, 251, 254, 0.12));
+
+  --border-subtle: light-dark(rgba(21, 20, 26, 0.12), rgba(251, 251, 254, 0.14));
+  --border-control: light-dark(rgba(21, 20, 26, 0.22), rgba(251, 251, 254, 0.24));
+
+  --text-primary: light-dark(#15141a, #fbfbfe);
+  --text-muted: light-dark(#5b5b66, #b6b6c2);
+  --focus-ring: light-dark(#0060df, #00ddff);
+  --accent: light-dark(#0060df, #00ddff);
+
+  --default-accent: light-dark(#5b5b66, #cfcfd8);
+  --default-active-border: light-dark(rgba(21, 20, 26, 0.34), rgba(251, 251, 254, 0.38));
+
+  --shortcut-key-bg: light-dark(#e0e0e6, #32313c);
+  --shortcut-key-border: light-dark(rgba(21, 20, 26, 0.22), rgba(251, 251, 254, 0.24));
+  --shortcut-key-shadow: light-dark(rgba(21, 20, 26, 0.12), rgba(0, 0, 0, 0.35));
+
+  --toggle-off: light-dark(rgba(21, 20, 26, 0.24), rgba(251, 251, 254, 0.28));
+  --toggle-thumb: light-dark(#ffffff, #15141a);
+  --status-error: light-dark(#c50042, #ff6a85);
+
+  --scrollbar-track: transparent;
+  --scrollbar-thumb: light-dark(rgba(21, 20, 26, 0.24), rgba(251, 251, 254, 0.26));
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}

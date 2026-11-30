@@ -1,28 +1,14 @@
-import { DEFAULT_COOKIE_STORE_ID } from "../lib/containers.js";
 import {
   classifyTabUrl,
   getEffectiveTabUrl,
   parseHttpUrl,
 } from "../lib/tab-detection.js";
-import { isOwnPickerUrl } from "./browser-actions.js";
+import { isOwnPickerTab, isOwnPickerUrl } from "./browser-actions.js";
+import { createCandidateTracker } from "./candidate-tracker.js";
 
 export const DEFAULT_CANDIDATE_TTL_MS = 5000;
 export const DEFAULT_ALLOWANCE_TTL_MS = 5000;
 export const DEFAULT_COLD_CREATE_GRACE_MS = 150;
-
-function normalizeRequestKey(rawUrl) {
-  const normalized = parseHttpUrl(rawUrl);
-  if (!normalized) {
-    return null;
-  }
-  try {
-    const parsed = new URL(normalized);
-    parsed.hash = "";
-    return parsed.href;
-  } catch {
-    return normalized;
-  }
-}
 
 /**
  * Track newly created no-opener tabs (including those inheriting an active tab's
@@ -51,144 +37,14 @@ export function createExternalLinkWatcher(browserApi, deps = {}) {
     typeof deps.onTabSettled === "function" ? deps.onTabSettled : () => {};
   const onExternalLinkDetected = deps.onExternalLinkDetected ?? (() => false);
   const debugLog = typeof deps.debugLog === "function" ? deps.debugLog : () => {};
-  const candidateTtlMs = deps.candidateTtlMs ?? DEFAULT_CANDIDATE_TTL_MS;
-  const allowanceTtlMs = deps.allowanceTtlMs ?? DEFAULT_ALLOWANCE_TTL_MS;
-  const coldCreateGraceMs =
-    deps.coldCreateGraceMs ?? DEFAULT_COLD_CREATE_GRACE_MS;
 
-  const candidateTabs = new Map();
-  const settledTabs = new Set();
-  const allowedNavigations = new Set();
-  /** @type {Map<number, Set<(tracked: boolean) => void>>} */
-  const candidateWaiters = new Map();
-
-  function markSettled(tabId, { stamp = true } = {}) {
-    settledTabs.add(tabId);
-    if (stamp) {
-      onTabSettled(tabId);
-    }
-  }
-
-  function notifyCandidateWaiters(tabId, tracked) {
-    const waiters = candidateWaiters.get(tabId);
-    if (!waiters) {
-      return;
-    }
-    candidateWaiters.delete(tabId);
-    for (const resolve of waiters) {
-      resolve(tracked);
-    }
-  }
-
-  /**
-   * Wait briefly for tabs.onCreated to register a tab as a candidate.
-   * Reloads, session-restored tabs, and discarded-tab activations never fire
-   * tabs.onCreated, so they resolve false after the grace period.
-   * @param {number} tabId
-   * @returns {Promise<boolean>}
-   */
-  function waitForCandidate(tabId) {
-    if (candidateTabs.has(tabId)) {
-      return Promise.resolve(true);
-    }
-    if (coldCreateGraceMs <= 0) {
-      return Promise.resolve(false);
-    }
-    return new Promise((resolve) => {
-      let waiters = candidateWaiters.get(tabId);
-      if (!waiters) {
-        waiters = new Set();
-        candidateWaiters.set(tabId, waiters);
-      }
-      const timerId = setTimeout(() => {
-        waiters.delete(settle);
-        if (waiters.size === 0 && candidateWaiters.get(tabId) === waiters) {
-          candidateWaiters.delete(tabId);
-        }
-        resolve(false);
-      }, coldCreateGraceMs);
-      const settle = (tracked) => {
-        clearTimeout(timerId);
-        resolve(tracked);
-      };
-      waiters.add(settle);
-    });
-  }
-
-  function clearCandidate(tabId) {
-    const timerId = candidateTabs.get(tabId);
-    if (timerId !== undefined) {
-      clearTimeout(timerId);
-      candidateTabs.delete(tabId);
-    }
-  }
-
-  function clearAllowedEntry(entry) {
-    if (!entry) {
-      return;
-    }
-    clearTimeout(entry.timerId);
-    allowedNavigations.delete(entry);
-  }
-
-  function clearAll() {
-    for (const tabId of [...candidateTabs.keys()]) {
-      clearCandidate(tabId);
-    }
-    settledTabs.clear();
-    for (const entry of [...allowedNavigations]) {
-      clearAllowedEntry(entry);
-    }
-    for (const tabId of [...candidateWaiters.keys()]) {
-      notifyCandidateWaiters(tabId, false);
-    }
-  }
-
-  /**
-   * Register a one-shot bypass for a URL+container pair about to be opened by our
-   * picker so it is never re-intercepted even when opened in a named container.
-   * @param {string} rawUrl
-   * @param {string} [cookieStoreId]
-   */
-  function allowNextNavigation(rawUrl, cookieStoreId = DEFAULT_COOKIE_STORE_ID) {
-    const urlKey = normalizeRequestKey(rawUrl);
-    if (!urlKey) {
-      return;
-    }
-    const storeKey =
-      typeof cookieStoreId === "string" && cookieStoreId.length > 0
-        ? cookieStoreId
-        : DEFAULT_COOKIE_STORE_ID;
-
-    const entry = {
-      urlKey,
-      storeKey,
-      timerId: null,
-    };
-    entry.timerId = setTimeout(() => {
-      allowedNavigations.delete(entry);
-    }, allowanceTtlMs);
-    allowedNavigations.add(entry);
-  }
-
-  function consumeAllowedNavigation(rawUrl, cookieStoreId) {
-    const urlKey = normalizeRequestKey(rawUrl);
-    if (!urlKey) {
-      return false;
-    }
-    const storeKey =
-      typeof cookieStoreId === "string" && cookieStoreId.length > 0
-        ? cookieStoreId
-        : DEFAULT_COOKIE_STORE_ID;
-
-    for (const entry of allowedNavigations) {
-      if (entry.urlKey === urlKey && entry.storeKey === storeKey) {
-        clearAllowedEntry(entry);
-        return true;
-      }
-    }
-    return false;
-  }
+  const tracker = createCandidateTracker({
+    candidateTtlMs: deps.candidateTtlMs ?? DEFAULT_CANDIDATE_TTL_MS,
+    allowanceTtlMs: deps.allowanceTtlMs ?? DEFAULT_ALLOWANCE_TTL_MS,
+    coldCreateGraceMs: deps.coldCreateGraceMs ?? DEFAULT_COLD_CREATE_GRACE_MS,
+    onTabSettled,
+    debugLog,
+  });
 
   function isOwnExtensionOrigin(url) {
     if (typeof url !== "string" || url.length === 0) {
@@ -205,10 +61,7 @@ export function createExternalLinkWatcher(browserApi, deps = {}) {
   }
 
   function isOwnTab(tab) {
-    return (
-      isOwnPickerUrl(browserApi.runtime, tab?.url) ||
-      isOwnPickerUrl(browserApi.runtime, tab?.pendingUrl)
-    );
+    return isOwnPickerTab(browserApi.runtime, tab);
   }
 
   /**
@@ -226,7 +79,7 @@ export function createExternalLinkWatcher(browserApi, deps = {}) {
       return;
     }
 
-    if (settledTabs.has(tab.id)) {
+    if (tracker.isSettled(tab.id)) {
       debugLog("track:skip", { tabId: tab.id, reason: "already-settled" });
       return;
     }
@@ -238,7 +91,7 @@ export function createExternalLinkWatcher(browserApi, deps = {}) {
       isTabIgnored(tab.id) ||
       isOwnTab(tab)
     ) {
-      markSettled(tab.id, {
+      tracker.markSettled(tab.id, {
         stamp: tab.incognito !== true && !isOwnTab(tab),
       });
       const reason =
@@ -264,7 +117,7 @@ export function createExternalLinkWatcher(browserApi, deps = {}) {
     const effectiveUrl = getEffectiveTabUrl(tab);
     const urlKind = classifyTabUrl(effectiveUrl);
     if (urlKind !== "pending" && parseHttpUrl(effectiveUrl) === null) {
-      markSettled(tab.id);
+      tracker.markSettled(tab.id);
       debugLog("track:skip", {
         tabId: tab.id,
         reason: `url-kind:${urlKind}`,
@@ -274,14 +127,7 @@ export function createExternalLinkWatcher(browserApi, deps = {}) {
       return;
     }
 
-    clearCandidate(tab.id);
-    const timerId = setTimeout(() => {
-      candidateTabs.delete(tab.id);
-      markSettled(tab.id);
-      debugLog("candidate:expired", { tabId: tab.id });
-    }, candidateTtlMs);
-    candidateTabs.set(tab.id, timerId);
-    notifyCandidateWaiters(tab.id, true);
+    tracker.trackCandidate(tab.id);
     debugLog("track:candidate", {
       tabId: tab.id,
       url: tab.url,
@@ -301,7 +147,7 @@ export function createExternalLinkWatcher(browserApi, deps = {}) {
    * @param {object} updatedTab
    */
   function handleTabUpdated(tabId, changeInfo, updatedTab) {
-    if (!candidateTabs.has(tabId)) {
+    if (!tracker.hasCandidate(tabId)) {
       if (isInitialized() && !isEnabled()) {
         return;
       }
@@ -309,14 +155,14 @@ export function createExternalLinkWatcher(browserApi, deps = {}) {
         changeInfo?.url !== undefined &&
         classifyTabUrl(changeInfo.url) === "newtab"
       ) {
-        markSettled(tabId, {
+        tracker.markSettled(tabId, {
           stamp: updatedTab?.incognito !== true && !isOwnTab(updatedTab),
         });
       } else if (
         changeInfo?.status === "complete" &&
         classifyTabUrl(getEffectiveTabUrl(updatedTab)) === "other"
       ) {
-        markSettled(tabId, {
+        tracker.markSettled(tabId, {
           stamp: updatedTab?.incognito !== true && !isOwnTab(updatedTab),
         });
       }
@@ -327,8 +173,8 @@ export function createExternalLinkWatcher(browserApi, deps = {}) {
       isOwnPickerUrl(browserApi.runtime, changeInfo?.url) ||
       isOwnTab(updatedTab)
     ) {
-      clearCandidate(tabId);
-      markSettled(tabId, { stamp: false });
+      tracker.clearCandidate(tabId);
+      tracker.markSettled(tabId, { stamp: false });
       debugLog("update:drop", { tabId, reason: "own-tab", url: changeInfo?.url });
       return;
     }
@@ -336,14 +182,14 @@ export function createExternalLinkWatcher(browserApi, deps = {}) {
     if (changeInfo?.url !== undefined) {
       const nextKind = classifyTabUrl(changeInfo.url);
       if (nextKind === "newtab") {
-        clearCandidate(tabId);
-        markSettled(tabId, { stamp: updatedTab?.incognito !== true });
+        tracker.clearCandidate(tabId);
+        tracker.markSettled(tabId, { stamp: updatedTab?.incognito !== true });
         debugLog("update:drop", { tabId, reason: "newtab", url: changeInfo.url });
         return;
       }
       if (nextKind === "other" && parseHttpUrl(changeInfo.url) === null) {
-        clearCandidate(tabId);
-        markSettled(tabId, { stamp: updatedTab?.incognito !== true });
+        tracker.clearCandidate(tabId);
+        tracker.markSettled(tabId, { stamp: updatedTab?.incognito !== true });
         debugLog("update:drop", {
           tabId,
           reason: "non-http",
@@ -357,8 +203,8 @@ export function createExternalLinkWatcher(browserApi, deps = {}) {
       changeInfo?.status === "complete" &&
       classifyTabUrl(getEffectiveTabUrl(updatedTab)) === "other"
     ) {
-      clearCandidate(tabId);
-      markSettled(tabId, { stamp: updatedTab?.incognito !== true });
+      tracker.clearCandidate(tabId);
+      tracker.markSettled(tabId, { stamp: updatedTab?.incognito !== true });
       debugLog("update:drop", {
         tabId,
         reason: "load-complete",
@@ -372,8 +218,69 @@ export function createExternalLinkWatcher(browserApi, deps = {}) {
    * @param {number} tabId
    */
   function handleTabRemoved(tabId) {
-    clearCandidate(tabId);
-    settledTabs.delete(tabId);
+    tracker.clearTab(tabId);
+  }
+
+  async function resolveFallbackCandidate(tabId, targetUrl, allowColdFallback) {
+    // Handle both cold wake-up and warm races where webRequest.onBeforeRequest
+    // arrives before tabs.onCreated. A tab still on "pending" (about:blank / empty)
+    // is a brand-new tab. On cold wake-up, Firefox may already report the target
+    // URL on the new tab, but that is indistinguishable from a Cmd+R reload,
+    // session restore, or discarded-tab activation of an existing tab. Only accept
+    // it when tabs.onCreated confirms the tab was just created.
+    try {
+      const freshTab = await browserApi.tabs.get(tabId);
+      const freshUrl = getEffectiveTabUrl(freshTab);
+      const freshKind = classifyTabUrl(freshUrl);
+      const isEligibleTab = Boolean(
+        freshTab &&
+          freshTab.incognito !== true &&
+          freshTab.pinned !== true &&
+          freshTab.openerTabId === undefined &&
+          !isOwnTab(freshTab)
+      );
+
+      let urlMatchesFallback =
+        freshKind === "pending" || tracker.hasCandidate(tabId);
+      if (
+        !urlMatchesFallback &&
+        isEligibleTab &&
+        allowColdFallback &&
+        parseHttpUrl(freshUrl) === targetUrl
+      ) {
+        urlMatchesFallback = await tracker.waitForCandidate(tabId);
+      }
+      tracker.clearCandidate(tabId);
+
+      if (isEligibleTab && urlMatchesFallback) {
+        tracker.addSettledOnly(tabId);
+        return allowColdFallback ? "cold-fallback" : "warm-fallback";
+      }
+
+      tracker.markSettled(tabId, {
+        stamp: freshTab?.incognito !== true && !isOwnTab(freshTab),
+      });
+      debugLog("request:skip", {
+        tabId,
+        reason: "fallback-ineligible",
+        url: targetUrl,
+        allowColdFallback: Boolean(allowColdFallback),
+        freshUrl,
+        freshKind,
+        freshOpenerTabId: freshTab?.openerTabId,
+        freshIncognito: freshTab?.incognito,
+        freshPinned: freshTab?.pinned,
+      });
+      return null;
+    } catch (error) {
+      debugLog("request:skip", {
+        tabId,
+        reason: "fallback-tabs-get-failed",
+        url: targetUrl,
+        error: error?.message,
+      });
+      return null;
+    }
   }
 
   /**
@@ -424,7 +331,7 @@ export function createExternalLinkWatcher(browserApi, deps = {}) {
     // navigation so the allowance never leaks to suppress the next external click.
     if (details.originUrl) {
       if (isOwnExtensionOrigin(details.originUrl)) {
-        consumeAllowedNavigation(targetUrl, details.cookieStoreId);
+        tracker.consumeAllowedNavigation(targetUrl, details.cookieStoreId);
       }
       debugLog("request:skip", {
         tabId: details.tabId,
@@ -435,9 +342,9 @@ export function createExternalLinkWatcher(browserApi, deps = {}) {
       return {};
     }
 
-    if (consumeAllowedNavigation(targetUrl, details.cookieStoreId)) {
-      clearCandidate(details.tabId);
-      markSettled(details.tabId);
+    if (tracker.consumeAllowedNavigation(targetUrl, details.cookieStoreId)) {
+      tracker.clearCandidate(details.tabId);
+      tracker.markSettled(details.tabId);
       debugLog("request:skip", {
         tabId: details.tabId,
         reason: "allowed-navigation",
@@ -448,8 +355,8 @@ export function createExternalLinkWatcher(browserApi, deps = {}) {
     }
 
     if (isTabIgnored(details.tabId)) {
-      clearCandidate(details.tabId);
-      markSettled(details.tabId, { stamp: false });
+      tracker.clearCandidate(details.tabId);
+      tracker.markSettled(details.tabId, { stamp: false });
       debugLog("request:skip", {
         tabId: details.tabId,
         reason: "tab-ignored",
@@ -458,88 +365,30 @@ export function createExternalLinkWatcher(browserApi, deps = {}) {
       return {};
     }
 
-    let isCandidate = candidateTabs.has(details.tabId);
-    let matchSource = isCandidate ? "candidate" : null;
-
-    if (isCandidate) {
-      clearCandidate(details.tabId);
-      settledTabs.add(details.tabId);
+    let matchSource = null;
+    if (tracker.hasCandidate(details.tabId)) {
+      tracker.clearCandidate(details.tabId);
+      tracker.addSettledOnly(details.tabId);
+      matchSource = "candidate";
     } else if (
-      !settledTabs.has(details.tabId) &&
+      !tracker.isSettled(details.tabId) &&
       typeof browserApi.tabs?.get === "function"
     ) {
-      // Handle both cold wake-up and warm races where webRequest.onBeforeRequest
-      // arrives before tabs.onCreated. A tab still on "pending" (about:blank / empty)
-      // is a brand-new tab. On cold wake-up, Firefox may already report the target
-      // URL on the new tab, but that is indistinguishable from a Cmd+R reload,
-      // session restore, or discarded-tab activation of an existing tab. Only accept
-      // it when tabs.onCreated confirms the tab was just created.
-      try {
-        const freshTab = await browserApi.tabs.get(details.tabId);
-        const freshUrl = getEffectiveTabUrl(freshTab);
-        const freshKind = classifyTabUrl(freshUrl);
-        const isEligibleTab = Boolean(
-          freshTab &&
-            freshTab.incognito !== true &&
-            freshTab.pinned !== true &&
-            freshTab.openerTabId === undefined &&
-            !isOwnTab(freshTab)
-        );
-
-        // tabs.onCreated may have registered the tab while tabs.get was pending.
-        let urlMatchesFallback =
-          freshKind === "pending" || candidateTabs.has(details.tabId);
-        if (
-          !urlMatchesFallback &&
-          isEligibleTab &&
-          options.allowColdFallback &&
-          parseHttpUrl(freshUrl) === targetUrl
-        ) {
-          urlMatchesFallback = await waitForCandidate(details.tabId);
-        }
-        clearCandidate(details.tabId);
-
-        if (isEligibleTab && urlMatchesFallback) {
-          isCandidate = true;
-          matchSource = options.allowColdFallback
-            ? "cold-fallback"
-            : "warm-fallback";
-          settledTabs.add(details.tabId);
-        } else {
-          markSettled(details.tabId, {
-            stamp: freshTab?.incognito !== true && !isOwnTab(freshTab),
-          });
-          debugLog("request:skip", {
-            tabId: details.tabId,
-            reason: "fallback-ineligible",
-            url: targetUrl,
-            allowColdFallback: Boolean(options.allowColdFallback),
-            freshUrl,
-            freshKind,
-            freshOpenerTabId: freshTab?.openerTabId,
-            freshIncognito: freshTab?.incognito,
-            freshPinned: freshTab?.pinned,
-          });
-        }
-      } catch (error) {
-        debugLog("request:skip", {
-          tabId: details.tabId,
-          reason: "fallback-tabs-get-failed",
-          url: targetUrl,
-          error: error?.message,
-        });
-        return {};
-      }
+      matchSource = await resolveFallbackCandidate(
+        details.tabId,
+        targetUrl,
+        options.allowColdFallback
+      );
     } else {
       debugLog("request:skip", {
         tabId: details.tabId,
-        reason: settledTabs.has(details.tabId) ? "settled" : "not-candidate",
+        reason: tracker.isSettled(details.tabId) ? "settled" : "not-candidate",
         url: targetUrl,
         allowColdFallback: Boolean(options.allowColdFallback),
       });
     }
 
-    if (!isCandidate) {
+    if (!matchSource) {
       return {};
     }
 
@@ -550,7 +399,7 @@ export function createExternalLinkWatcher(browserApi, deps = {}) {
         cookieStoreId: details.cookieStoreId,
       })
     ) {
-      markSettled(details.tabId);
+      tracker.markSettled(details.tabId);
       debugLog("request:skip", {
         tabId: details.tabId,
         reason: "session-restored",
@@ -581,12 +430,12 @@ export function createExternalLinkWatcher(browserApi, deps = {}) {
 
   return {
     trackCreatedTab,
-    allowNextNavigation,
+    allowNextNavigation: tracker.allowNextNavigation,
     handleTabUpdated,
     handleTabRemoved,
     handleBeforeRequest,
-    hasCandidateTab: (tabId) => candidateTabs.has(tabId),
-    clearAll,
-    destroy: clearAll,
+    hasCandidateTab: tracker.hasCandidate,
+    clearAll: tracker.clearAll,
+    destroy: tracker.clearAll,
   };
 }
