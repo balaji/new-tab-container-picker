@@ -1,0 +1,137 @@
+.manage-container-list[data-drop="vertical"]::before,
+.manage-container-list[data-drop="vertical"]::after {
+  --drop-marker-color: var(--accent);
+  content: "";
+  position: fixed;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.manage-container-list[data-drop="vertical"]::before {
+  left: calc(var(--drop-x, 0px) - 3px);
+  top: calc(var(--drop-y, 0px) - 3px);
+  width: 6px;
+  height: 6px;
+  border: 2px solid var(--drop-marker-color);
+  border-radius: 999px;
+  background-color: var(--surface-canvas);
+}
+
+.manage-container-list[data-drop="vertical"]::after {
+  left: calc(var(--drop-x, 0px) + 3px);
+  top: calc(var(--drop-y, 0px) - 1px);
+  width: max(0px, calc(var(--drop-w, 0px) - 3px));
+  height: 2px;
+  border-radius: 999px;
+  background-color: var(--drop-marker-color);
+}
+
+.manage-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-inline-start: -4px;
+  min-inline-size: 24px;
+  min-block-size: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-muted);
+  opacity: 0.55;
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  transition:
+    opacity 110ms ease,
+    background-color 110ms ease,
+    color 110ms ease;
+}
+
+.manage-drag-handle-icon {
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+}
+
+.manage-item:hover .manage-drag-handle,
+.manage-drag-handle:is(:hover, :focus-visible) {
+  opacity: 0.95;
+}
+
+.manage-drag-handle:is(:hover, :focus-visible) {
+  background-color: light-dark(rgba(21, 20, 26, 0.08), rgba(251, 251, 254, 0.14));
+  color: var(--text-primary);
+  outline: none;
+}
+
+.manage-item:has(.manage-drag-handle:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.manage-drag-handle:active,
+.manage-item--dragging .manage-drag-handle {
+  opacity: 1;
+  cursor: grabbing;
+}
+
+.manage-item--dragging {
+  position: relative;
+  z-index: 10;
+  pointer-events: none;
+  scale: 1.02;
+  opacity: 0.96;
+  box-shadow: 0 10px 24px light-dark(rgba(21, 20, 26, 0.18), rgba(0, 0, 0, 0.5));
+}
+
+.manage-item--settling {
+  position: relative;
+  z-index: 10;
+}
+
+html.is-dragging-container,
+html.is-dragging-container * {
+  cursor: grabbing !important;
+}
+
+@media (pointer: coarse) {
+  .manage-drag-handle {
+    min-inline-size: 32px;
+    min-block-size: 32px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .manage-item,
+  .manage-drag-handle {
+    transition: none;
+  }
+
+  .manage-item--dragging {
+    scale: 1;
+  }
+}
+
+@media (forced-colors: active) {
+  .manage-container-list[data-drop="vertical"]::before,
+  .manage-container-list[data-drop="vertical"]::after {
+    --drop-marker-color: Highlight;
+  }
+
+  .manage-item--dragging {
+    outline: 2px solid Highlight;
+    box-shadow: none;
+  }
+
+  .manage-item:has(.manage-drag-handle:focus-visible) {
+    outline-color: Highlight;
+  }
+
+  .manage-drag-handle {
+    color: CanvasText;
+    opacity: 1;
+  }
+}

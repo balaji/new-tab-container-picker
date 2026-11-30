@@ -4,99 +4,95 @@ const REORDER_ERROR_MESSAGE = "Couldn\u2019t save the new container order. Try a
 
 /**
  * Coordinate container list reordering, optimistic UI updates, live announcements,
- * and native persistence/rollback for the picker controller.
+ * and native persistence/rollback for the Manage Containers view.
  * @param {{
  *   client: {
  *     canReorder: boolean,
- *     isSettled: () => boolean,
  *     reorderContainer: (cookieStoreId: string, targetIndex: number) => Promise<{ ok: boolean }>,
- *     reloadContainers: () => Promise<Array<object> | null>,
+ *     reloadContainers: (options?: { allowEmpty?: boolean }) => Promise<Array<object> | null>,
  *   },
  *   announcer: { announceImmediate: (text: string) => void },
  *   getState: () => {
- *     allContainers: Array<object>,
- *     filteredContainers: Array<object>,
- *     activeIndex: number,
- *     unavailableReason: string | null,
+ *     containers: Array<object>,
+ *     isManageListOpen: boolean,
+ *     mutating: boolean,
  *     destroyed: boolean,
- *     hasQuery: boolean,
  *   },
- *   applyReorderedState: (nextContainers: Array<object>, nextActiveIndex: number) => void,
- *   onRollback: (restoredContainers: Array<object>, preferredCookieStoreId: string | null) => void,
+ *   onContainersReordered: (nextContainers: Array<object>) => void,
+ *   onRollback: (restoredContainers: Array<object>, movedCookieStoreId: string) => void,
  *   setErrorMessage: (message: string) => void,
- *   focusSearchInput: () => void,
  *   animateDomMove: (fromIndex: number, targetIndex: number) => void,
- *   syncItemIndices: (activeIndex: number, options?: { scroll?: boolean }) => void,
  * }} deps
  */
 export function createReorderCoordinator({
   client,
   announcer,
   getState,
-  applyReorderedState,
+  onContainersReordered,
   onRollback,
   setErrorMessage,
-  focusSearchInput,
   animateDomMove,
-  syncItemIndices,
 }) {
   function getReorderableCount(containers) {
     return containers.filter((c) => !c.isDefault).length;
   }
 
-  function canReorder(hasQuery) {
-    const { unavailableReason, allContainers } = getState();
+  function canReorder() {
+    const { containers, isManageListOpen, mutating, destroyed } = getState();
     return (
-      !hasQuery &&
-      !unavailableReason &&
-      !client.isSettled() &&
+      !destroyed &&
+      !mutating &&
+      isManageListOpen &&
       client.canReorder &&
-      getReorderableCount(allContainers) >= 2
+      getReorderableCount(containers) >= 2
     );
   }
 
   async function persistContainerOrder(cookieStoreId, targetIndex, previousContainers) {
     const saveResult = await client.reorderContainer(cookieStoreId, targetIndex);
-    const { destroyed, filteredContainers, activeIndex, unavailableReason } =
-      getState();
-    if (saveResult.ok || destroyed || client.isSettled()) {
+    if (saveResult.ok || getState().destroyed) {
       return;
     }
 
-    const activeCookieStoreId = filteredContainers[activeIndex]?.cookieStoreId ?? null;
-    const fresh = await client.reloadContainers();
-    if (!unavailableReason) {
-      onRollback(fresh ?? previousContainers, activeCookieStoreId);
+    const fresh = await client.reloadContainers({ allowEmpty: true });
+    if (getState().destroyed) {
+      return;
     }
+    onRollback(fresh ?? previousContainers, cookieStoreId);
     setErrorMessage(REORDER_ERROR_MESSAGE);
     announcer.announceImmediate(REORDER_ERROR_MESSAGE);
   }
 
-  function commitReorder(fromIndex, toIndex, { animateDom = false } = {}) {
-    const { hasQuery, allContainers } = getState();
-    if (!canReorder(hasQuery)) {
+  function commitReorder(
+    fromIndex,
+    toIndex,
+    { animateDom = false, restoreFocusEl = null } = {}
+  ) {
+    const { containers } = getState();
+    if (!canReorder()) {
       return false;
     }
 
-    const result = reorderContainersList(allContainers, fromIndex, toIndex);
+    const result = reorderContainersList(containers, fromIndex, toIndex);
     if (!result.moved || !result.cookieStoreId) {
       return false;
     }
 
-    const previousContainers = allContainers.slice();
-    const movedContainer = allContainers[fromIndex];
+    const previousContainers = containers.slice();
+    const movedContainer = containers[fromIndex];
     if (animateDom) {
       animateDomMove(result.fromIndex, result.toIndex);
     }
+    if (restoreFocusEl) {
+      restoreFocusEl.focus?.({ preventScroll: true });
+    }
 
-    applyReorderedState(result.containers, result.toIndex);
-    syncItemIndices(result.toIndex, { scroll: false });
+    onContainersReordered(result.containers);
 
     setErrorMessage("");
     announcer.announceImmediate(
-      `Moved ${movedContainer?.name ?? "container"} to position ${result.toIndex + 1} of ${getReorderableCount(allContainers)}`
+      `Moved ${movedContainer?.name ?? "container"} to position ${result.toIndex + 1} of ${getReorderableCount(containers)}`
     );
-    focusSearchInput();
 
     void persistContainerOrder(
       result.cookieStoreId,
@@ -106,18 +102,27 @@ export function createReorderCoordinator({
     return true;
   }
 
-  function handleKeyboardReorder(delta) {
-    const { hasQuery, filteredContainers, activeIndex, allContainers } = getState();
-    if (!canReorder(hasQuery)) {
+  function handleKeyboardReorder(itemEl, delta, focusEl = null) {
+    const { containers } = getState();
+    if (!canReorder()) {
       return false;
     }
-    const active = filteredContainers[activeIndex];
-    if (!active || active.isDefault) {
+    const cookieStoreId = itemEl?.dataset?.cookieStoreId;
+    if (!cookieStoreId) {
       return false;
     }
-    const maxIndex = getReorderableCount(allContainers) - 1;
-    const targetIndex = Math.max(0, Math.min(activeIndex + delta, maxIndex));
-    return commitReorder(activeIndex, targetIndex, { animateDom: true });
+    const fromIndex = containers.findIndex(
+      (c) => c.cookieStoreId === cookieStoreId && !c.isDefault
+    );
+    if (fromIndex < 0) {
+      return false;
+    }
+    const maxIndex = getReorderableCount(containers) - 1;
+    const targetIndex = Math.max(0, Math.min(fromIndex + delta, maxIndex));
+    return commitReorder(fromIndex, targetIndex, {
+      animateDom: true,
+      restoreFocusEl: focusEl,
+    });
   }
 
   return {

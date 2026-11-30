@@ -1,4 +1,4 @@
-import { sanitizeColorCode } from "../lib/containers.js";
+import { reorderContainersList, sanitizeColorCode } from "../lib/containers.js";
 
 export const PREVIEW_CONTAINERS = [
   {
@@ -104,6 +104,19 @@ export function createPreviewContainerStore() {
         (c) => c.cookieStoreId !== cookieStoreId || c.isDefault
       );
       return { ok: containers.length < before };
+    },
+    move(cookieStoreId, targetIndex) {
+      const fromIndex = containers.findIndex(
+        (c) => c.cookieStoreId === cookieStoreId && !c.isDefault
+      );
+      if (fromIndex < 0) {
+        return { ok: false };
+      }
+      const result = reorderContainersList(containers, fromIndex, targetIndex);
+      if (result.moved) {
+        containers = result.containers;
+      }
+      return { ok: true };
     },
   };
 }

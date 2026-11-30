@@ -1,15 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createPickerController } from "../src/picker/picker.js";
-import { createPickerFakeDom } from "./helpers/fake-dom.js";
+import { createManagePickerFakeDom } from "./helpers/fake-manage-dom.js";
 import { createTestPickerApi, SAMPLE_IDENTITIES } from "./helpers/mock-ui-browser.js";
 
 function findHandle(row) {
   return (
     row.children.find(
-      (c) => typeof c !== "string" && c.className === "container-drag-handle"
+      (c) => typeof c !== "string" && c.className === "manage-drag-handle"
     ) ?? null
   );
+}
+
+function getRowActionButtons(rowEl) {
+  const actionsDiv = rowEl.children.find((c) => c.className === "manage-item-actions");
+  return actionsDiv?.children ?? [];
 }
 
 async function flushMicrotasks(rounds = 6) {
@@ -18,50 +23,82 @@ async function flushMicrotasks(rounds = 6) {
   }
 }
 
-test("right-side grab handles appear only on non-default rows when unfiltered, >=2 containers, and move API exists", async (t) => {
-  const { doc, win, searchInput, listEl } = createPickerFakeDom();
-  const { browserApi } = createTestPickerApi();
-  const ctrl = await createPickerController({ browserApi, doc, win });
+test("main picker view is read-only: no grab handles, no reorder aria-description, and Alt+Arrows do not reorder", async (t) => {
+  const dom = createManagePickerFakeDom();
+  const { browserApi, moveCalls } = createTestPickerApi();
+  const ctrl = await createPickerController({
+    browserApi,
+    doc: dom.doc,
+    win: dom.win,
+  });
   t.after(() => ctrl.destroy());
 
-  assert.equal(listEl.children.length, 4);
-  for (let i = 0; i < 3; i += 1) {
-    const row = listEl.children[i];
-    const handle = findHandle(row);
-    assert.ok(handle, `Expected grab handle on non-default row ${i}`);
-    assert.equal(row.children.at(-1), handle);
-  }
-  assert.equal(findHandle(listEl.children[3]), null);
-
-  // Filtering hides handles; clearing restores them
-  searchInput.value = "p";
-  searchInput.dispatchEvent({ type: "input" });
-  for (const row of listEl.children) {
-    assert.equal(findHandle(row), null);
+  assert.equal(dom.listEl.getAttribute("aria-description"), null);
+  assert.equal(dom.listEl.children.length, 4);
+  for (const row of dom.listEl.children) {
+    assert.equal(
+      row.children.some(
+        (c) => typeof c !== "string" && c.className?.includes("drag-handle")
+      ),
+      false
+    );
   }
 
-  searchInput.value = "";
-  searchInput.dispatchEvent({ type: "input" });
-  assert.ok(findHandle(listEl.children[0]));
-  assert.equal(findHandle(listEl.children[3]), null);
+  dom.doc.dispatchKeyDown("ArrowDown", { altKey: true });
+  await flushMicrotasks();
+  assert.equal(moveCalls.length, 0);
+  assert.deepEqual(
+    dom.listEl.children.map((el) => el.dataset.cookieStoreId),
+    [
+      "firefox-container-1",
+      "firefox-container-2",
+      "firefox-container-3",
+      "firefox-default",
+    ]
+  );
+
+  ctrl.destroy();
+});
+
+test("Manage containers shows grab handles only when >=2 custom containers and move API exist, updating on add/delete", async (t) => {
+  const dom = createManagePickerFakeDom();
+  const api = createTestPickerApi({ identities: [SAMPLE_IDENTITIES[0]] });
+  const ctrl = await createPickerController({
+    browserApi: api.browserApi,
+    doc: dom.doc,
+    win: dom.win,
+  });
+  t.after(() => ctrl.destroy());
+
+  await dom.manageBtn.dispatch("click");
+  await flushMicrotasks();
+  assert.equal(dom.manageListEl.children.length, 1);
+  assert.equal(findHandle(dom.manageListEl.children[0]), null);
+
+  // Adding a second container reveals drag handles on both rows
+  await dom.manageAddBtn.dispatch("click");
+  dom.manageNameInput.value = "Banking";
+  await dom.manageForm.dispatch("submit");
+  await flushMicrotasks();
+  assert.equal(dom.manageListEl.children.length, 2);
+  assert.ok(findHandle(dom.manageListEl.children[0]));
+  assert.ok(findHandle(dom.manageListEl.children[1]));
+  assert.equal(
+    findHandle(dom.manageListEl.children[0]).getAttribute("aria-label"),
+    "Reorder Personal"
+  );
+
+  // Deleting down to 1 container removes the remaining handle
+  const [, deleteBtn] = getRowActionButtons(dom.manageListEl.children[1]);
+  await deleteBtn.dispatch("click");
+  await dom.manageDeleteConfirmBtn.dispatch("click");
+  await flushMicrotasks();
+  assert.equal(dom.manageListEl.children.length, 1);
+  assert.equal(findHandle(dom.manageListEl.children[0]), null);
   ctrl.destroy();
 
-  // Only 1 non-default container -> no handles
-  const oneDom = createPickerFakeDom();
-  const oneApi = createTestPickerApi({ identities: [SAMPLE_IDENTITIES[0]] });
-  const oneCtrl = await createPickerController({
-    browserApi: oneApi.browserApi,
-    doc: oneDom.doc,
-    win: oneDom.win,
-  });
-  t.after(() => oneCtrl.destroy());
-  for (const row of oneDom.listEl.children) {
-    assert.equal(findHandle(row), null);
-  }
-  oneCtrl.destroy();
-
   // contextualIdentities.move absent -> no handles
-  const noMoveDom = createPickerFakeDom();
+  const noMoveDom = createManagePickerFakeDom();
   const noMoveApi = createTestPickerApi({ supportMove: false });
   const noMoveCtrl = await createPickerController({
     browserApi: noMoveApi.browserApi,
@@ -69,59 +106,80 @@ test("right-side grab handles appear only on non-default rows when unfiltered, >
     win: noMoveDom.win,
   });
   t.after(() => noMoveCtrl.destroy());
-  for (const row of noMoveDom.listEl.children) {
+  await noMoveDom.manageBtn.dispatch("click");
+  await flushMicrotasks();
+  for (const row of noMoveDom.manageListEl.children) {
     assert.equal(findHandle(row), null);
   }
   noMoveCtrl.destroy();
 });
 
-test("pointer drag reorders downward, upward, clamps above Default, sets/clears drop marker, and ignores secondary pointers", async (t) => {
-  const { doc, win, listEl, announcerEl } = createPickerFakeDom();
-  const { browserApi, createdTabs, moveCalls, getIdentities } = createTestPickerApi();
+test("pointer drag in Manage containers reorders downward/upward, updates picker list, ignores secondary pointers, and suppresses post-drag action clicks", async (t) => {
+  const dom = createManagePickerFakeDom();
+  const { browserApi, moveCalls, getIdentities } = createTestPickerApi();
   const sentMessages = [];
   browserApi.runtime.sendMessage = async (msg) => {
     sentMessages.push(msg);
     return { ok: true };
   };
 
-  const ctrl = await createPickerController({ browserApi, doc, win });
+  const ctrl = await createPickerController({
+    browserApi,
+    doc: dom.doc,
+    win: dom.win,
+  });
   t.after(() => ctrl.destroy());
 
-  // Clicking the handle without moving does not open a tab or move containers
-  const firstHandle = findHandle(listEl.children[0]);
+  await dom.manageBtn.dispatch("click");
+  await flushMicrotasks();
+
+  // Clicking handle without moving does not reorder
+  const firstHandle = findHandle(dom.manageListEl.children[0]);
   await firstHandle.dispatch("pointerdown", {
     button: 0,
     pointerId: 1,
     clientY: 21,
   });
-  assert.equal(doc.documentElement.classList.contains("is-dragging-container"), true);
-  assert.equal(listEl.children[0].classList.contains("container-item--dragging"), true);
+  assert.equal(
+    dom.doc.documentElement.classList.contains("is-dragging-container"),
+    true
+  );
+  assert.equal(
+    dom.manageListEl.children[0].classList.contains("manage-item--dragging"),
+    true
+  );
 
   // Secondary pointer is ignored during active drag
-  doc.dispatchEvent({ type: "pointermove", pointerId: 99, clientY: 160 });
-  assert.equal(listEl.getAttribute("data-drop"), null);
+  dom.doc.dispatchEvent({ type: "pointermove", pointerId: 99, clientY: 160 });
+  assert.equal(dom.manageListEl.getAttribute("data-drop"), null);
 
-  doc.dispatchEvent({ type: "pointerup", pointerId: 1, clientY: 21 });
+  dom.doc.dispatchEvent({ type: "pointerup", pointerId: 1, clientY: 21 });
   await flushMicrotasks();
   assert.equal(moveCalls.length, 0);
-  assert.equal(createdTabs.length, 0);
 
-  // Wait past click suppression window and verify dragging Personal (0) past Default clamps to index 2
+  // Wait past click suppression window, then drag Personal (0) down to index 2
   await new Promise((resolve) => setTimeout(resolve, 120));
-  const handle0 = findHandle(listEl.children[0]);
+  const handle0 = findHandle(dom.manageListEl.children[0]);
   await handle0.dispatch("pointerdown", { button: 0, pointerId: 2, clientY: 21 });
-  doc.dispatchEvent({ type: "pointermove", pointerId: 2, clientY: 240 });
-  assert.equal(listEl.getAttribute("data-drop"), "vertical");
-  assert.ok(listEl.style.getPropertyValue("--drop-y"));
+  dom.doc.dispatchEvent({ type: "pointermove", pointerId: 2, clientY: 240 });
+  assert.equal(dom.manageListEl.getAttribute("data-drop"), "vertical");
+  assert.ok(dom.manageListEl.style.getPropertyValue("--drop-y"));
 
-  doc.dispatchEvent({ type: "pointerup", pointerId: 2, clientY: 240 });
+  dom.doc.dispatchEvent({ type: "pointerup", pointerId: 2, clientY: 240 });
   await flushMicrotasks();
 
-  assert.equal(doc.documentElement.classList.contains("is-dragging-container"), false);
-  assert.equal(listEl.getAttribute("data-drop"), null);
-  assert.equal(listEl.style.getPropertyValue("--drop-y"), "");
+  assert.equal(
+    dom.doc.documentElement.classList.contains("is-dragging-container"),
+    false
+  );
+  assert.equal(dom.manageListEl.getAttribute("data-drop"), null);
+  assert.equal(dom.manageListEl.style.getPropertyValue("--drop-y"), "");
   assert.deepEqual(
-    listEl.children.map((el) => el.dataset.cookieStoreId),
+    dom.manageListEl.children.map((el) => el.dataset.cookieStoreId),
+    ["firefox-container-2", "firefox-container-3", "firefox-container-1"]
+  );
+  assert.deepEqual(
+    dom.listEl.children.map((el) => el.dataset.cookieStoreId),
     [
       "firefox-container-2",
       "firefox-container-3",
@@ -134,29 +192,24 @@ test("pointer drag reorders downward, upward, clamps above Default, sets/clears 
     getIdentities().map((c) => c.cookieStoreId),
     ["firefox-container-2", "firefox-container-3", "firefox-container-1"]
   );
-  assert.equal(announcerEl.textContent, "Moved Personal to position 3 of 3");
-  // Reordering never auto-regroups open windows
+  assert.equal(dom.announcerEl.textContent, "Moved Personal to position 3 of 3");
   assert.deepEqual(sentMessages, []);
 
-  // Post-drag click suppression prevents accidental tab open immediately after pointerup
-  await listEl.children[2].dispatch("click", { target: listEl.children[2] });
-  assert.equal(createdTabs.length, 0);
+  // Post-drag click suppression prevents accidental Edit click immediately after pointerup
+  const [editBtnAfterDrop] = getRowActionButtons(dom.manageListEl.children[2]);
+  await editBtnAfterDrop.dispatch("click");
+  assert.equal(dom.manageForm.hidden, true);
 
-  // Dragging Work (now index 1) upward to index 0
-  const handleWork = findHandle(listEl.children[1]);
+  // Dragging Work (index 1) upward to index 0
+  const handleWork = findHandle(dom.manageListEl.children[1]);
   await handleWork.dispatch("pointerdown", { button: 0, pointerId: 3, clientY: 68 });
-  doc.dispatchEvent({ type: "pointermove", pointerId: 3, clientY: 5 });
-  doc.dispatchEvent({ type: "pointerup", pointerId: 3, clientY: 5 });
+  dom.doc.dispatchEvent({ type: "pointermove", pointerId: 3, clientY: 5 });
+  dom.doc.dispatchEvent({ type: "pointerup", pointerId: 3, clientY: 5 });
   await flushMicrotasks();
 
   assert.deepEqual(
-    listEl.children.map((el) => el.dataset.cookieStoreId),
-    [
-      "firefox-container-3",
-      "firefox-container-2",
-      "firefox-container-1",
-      "firefox-default",
-    ]
+    dom.manageListEl.children.map((el) => el.dataset.cookieStoreId),
+    ["firefox-container-3", "firefox-container-2", "firefox-container-1"]
   );
   assert.deepEqual(moveCalls[1], {
     cookieStoreIds: "firefox-container-3",
@@ -166,49 +219,70 @@ test("pointer drag reorders downward, upward, clamps above Default, sets/clears 
   ctrl.destroy();
 });
 
-test("Escape cancels an active drag without reordering or closing the picker", async (t) => {
-  const { doc, win, listEl, announcerEl } = createPickerFakeDom();
+test("Escape cancels an active drag in Manage containers without reordering or closing Manage view", async (t) => {
+  const dom = createManagePickerFakeDom();
   const { browserApi, moveCalls } = createTestPickerApi();
-  const ctrl = await createPickerController({ browserApi, doc, win });
+  const ctrl = await createPickerController({
+    browserApi,
+    doc: dom.doc,
+    win: dom.win,
+  });
   t.after(() => ctrl.destroy());
 
-  const handle = findHandle(listEl.children[0]);
-  await handle.dispatch("pointerdown", { button: 0, pointerId: 4, clientY: 21 });
-  doc.dispatchEvent({ type: "pointermove", pointerId: 4, clientY: 120 });
-  assert.equal(listEl.getAttribute("data-drop"), "vertical");
-
-  const prevented = doc.dispatchKeyDown("Escape");
-  assert.equal(prevented, true);
-  assert.equal(win.closed, false);
-  assert.equal(moveCalls.length, 0);
-  assert.equal(listEl.getAttribute("data-drop"), null);
-  assert.equal(listEl.children[0].style.getPropertyValue("translate"), "");
-  assert.equal(announcerEl.textContent, "Reordering Personal canceled");
-
-  // Second Escape with no active drag closes popup normally
-  doc.dispatchKeyDown("Escape");
+  await dom.manageBtn.dispatch("click");
   await flushMicrotasks();
-  assert.equal(win.closed, true);
+
+  const handle = findHandle(dom.manageListEl.children[0]);
+  await handle.dispatch("pointerdown", { button: 0, pointerId: 4, clientY: 21 });
+  dom.doc.dispatchEvent({ type: "pointermove", pointerId: 4, clientY: 120 });
+  assert.equal(dom.manageListEl.getAttribute("data-drop"), "vertical");
+
+  assert.equal(dom.doc.dispatchKeyDown("Escape"), true);
+  assert.equal(ctrl.getState().isManaging, true);
+  assert.equal(dom.manageView.hidden, false);
+  assert.equal(moveCalls.length, 0);
+  assert.equal(dom.manageListEl.getAttribute("data-drop"), null);
+  assert.equal(dom.manageListEl.children[0].style.getPropertyValue("translate"), "");
+  assert.equal(dom.announcerEl.textContent, "Reordering Personal canceled");
+
+  // Second Escape with no active drag closes Manage containers back to picker
+  assert.equal(dom.doc.dispatchKeyDown("Escape"), true);
+  assert.equal(ctrl.getState().isManaging, false);
+  assert.equal(dom.manageView.hidden, true);
+  assert.equal(dom.pickerView.hidden, false);
 
   ctrl.destroy();
 });
 
-test("Alt+ArrowUp and Alt+ArrowDown reorder containers via keyboard and respect boundaries, Default, and filters", async (t) => {
-  const { doc, win, searchInput, listEl, announcerEl } = createPickerFakeDom();
+test("keyboard reordering in Manage containers supports Arrow keys on grab handles and Alt+Arrows on row actions", async (t) => {
+  const dom = createManagePickerFakeDom();
   const { browserApi, moveCalls } = createTestPickerApi();
-  const ctrl = await createPickerController({ browserApi, doc, win });
+  const ctrl = await createPickerController({
+    browserApi,
+    doc: dom.doc,
+    win: dom.win,
+  });
   t.after(() => ctrl.destroy());
 
-  // Boundary no-op at index 0 with Alt+ArrowUp
-  assert.equal(doc.dispatchKeyDown("ArrowUp", { altKey: true }), false);
+  await dom.manageBtn.dispatch("click");
+  await flushMicrotasks();
+
+  // Focus first grab handle: ArrowUp at index 0 is a no-op
+  const personalHandle = findHandle(dom.manageListEl.children[0]);
+  personalHandle.focus();
+  assert.equal(dom.doc.dispatchKeyDown("ArrowUp", { target: personalHandle }), false);
   assert.equal(moveCalls.length, 0);
 
-  // Move Personal from 0 -> 1
-  assert.equal(doc.dispatchKeyDown("ArrowDown", { altKey: true }), true);
+  // ArrowDown moves Personal 0 -> 1 and preserves focus on the handle
+  assert.equal(dom.doc.dispatchKeyDown("ArrowDown", { target: personalHandle }), true);
   await flushMicrotasks();
-  assert.equal(ctrl.getState().activeIndex, 1);
+  assert.equal(dom.doc.activeElement, personalHandle);
   assert.deepEqual(
-    listEl.children.map((el) => el.dataset.cookieStoreId),
+    dom.manageListEl.children.map((el) => el.dataset.cookieStoreId),
+    ["firefox-container-2", "firefox-container-1", "firefox-container-3"]
+  );
+  assert.deepEqual(
+    dom.listEl.children.map((el) => el.dataset.cookieStoreId),
     [
       "firefox-container-2",
       "firefox-container-1",
@@ -220,38 +294,57 @@ test("Alt+ArrowUp and Alt+ArrowDown reorder containers via keyboard and respect 
     cookieStoreIds: "firefox-container-1",
     position: 1,
   });
-  assert.equal(announcerEl.textContent, "Moved Personal to position 2 of 3");
+  assert.equal(dom.announcerEl.textContent, "Moved Personal to position 2 of 3");
 
-  // Move Personal 1 -> 2, then Alt+ArrowDown again is a boundary no-op (does not cross Default)
-  assert.equal(doc.dispatchKeyDown("ArrowDown", { altKey: true }), true);
+  // Bare ArrowDown on Edit button does not reorder; Alt+ArrowDown moves row 1 -> 2
+  const [editPersonalBtn] = getRowActionButtons(dom.manageListEl.children[1]);
+  editPersonalBtn.focus();
+  assert.equal(
+    dom.doc.dispatchKeyDown("ArrowDown", { target: editPersonalBtn }),
+    false
+  );
+  assert.equal(
+    dom.doc.dispatchKeyDown("ArrowDown", { altKey: true, target: editPersonalBtn }),
+    true
+  );
   await flushMicrotasks();
-  assert.equal(ctrl.getState().activeIndex, 2);
-  assert.equal(doc.dispatchKeyDown("ArrowDown", { altKey: true }), false);
-
-  // Highlighting Default and pressing Alt+ArrowUp is a no-op
-  doc.dispatchKeyDown("ArrowDown");
-  assert.equal(ctrl.getState().activeIndex, 3);
-  assert.equal(doc.dispatchKeyDown("ArrowUp", { altKey: true }), false);
-
-  // Filtering disables keyboard reordering
-  searchInput.value = "pl";
-  searchInput.dispatchEvent({ type: "input" });
-  assert.equal(doc.dispatchKeyDown("ArrowDown", { altKey: true }), false);
+  assert.equal(dom.doc.activeElement, editPersonalBtn);
+  assert.deepEqual(
+    dom.manageListEl.children.map((el) => el.dataset.cookieStoreId),
+    ["firefox-container-2", "firefox-container-3", "firefox-container-1"]
+  );
+  assert.equal(
+    dom.doc.dispatchKeyDown("ArrowDown", { altKey: true, target: editPersonalBtn }),
+    false
+  );
 
   ctrl.destroy();
 });
 
-test("failed contextualIdentities.move rolls back order, shows error, and keeps picker usable", async (t) => {
-  const { doc, win, listEl, errorEl } = createPickerFakeDom();
+test("failed contextualIdentities.move in Manage containers rolls back both lists, shows error, and keeps UI usable", async (t) => {
+  const dom = createManagePickerFakeDom();
   const { browserApi, createdTabs } = createTestPickerApi({ failMove: true });
-  const ctrl = await createPickerController({ browserApi, doc, win });
+  const ctrl = await createPickerController({
+    browserApi,
+    doc: dom.doc,
+    win: dom.win,
+  });
   t.after(() => ctrl.destroy());
 
-  doc.dispatchKeyDown("ArrowDown", { altKey: true });
+  await dom.manageBtn.dispatch("click");
+  await flushMicrotasks();
+
+  const personalHandle = findHandle(dom.manageListEl.children[0]);
+  personalHandle.focus();
+  dom.doc.dispatchKeyDown("ArrowDown", { target: personalHandle });
   await flushMicrotasks(10);
 
   assert.deepEqual(
-    listEl.children.map((el) => el.dataset.cookieStoreId),
+    dom.manageListEl.children.map((el) => el.dataset.cookieStoreId),
+    ["firefox-container-1", "firefox-container-2", "firefox-container-3"]
+  );
+  assert.deepEqual(
+    dom.listEl.children.map((el) => el.dataset.cookieStoreId),
     [
       "firefox-container-1",
       "firefox-container-2",
@@ -259,13 +352,16 @@ test("failed contextualIdentities.move rolls back order, shows error, and keeps 
       "firefox-default",
     ]
   );
-  assert.equal(errorEl.hidden, false);
-  assert.match(errorEl.textContent, /Couldn.t save the new container order/);
+  assert.equal(dom.errorEl.hidden, false);
+  assert.match(dom.errorEl.textContent, /Couldn.t save the new container order/);
+  assert.equal(dom.doc.activeElement, findHandle(dom.manageListEl.children[0]));
 
-  // Picker remains usable and clears error on pick
-  doc.dispatchKeyDown("Enter");
+  // Returning to picker clears error and picker remains usable
+  await dom.manageBackBtn.dispatch("click");
+  assert.equal(dom.errorEl.hidden, true);
+  dom.searchInput.focus();
+  dom.doc.dispatchKeyDown("Enter");
   await flushMicrotasks();
-  assert.equal(errorEl.hidden, true);
   assert.deepEqual(createdTabs, [
     { cookieStoreId: "firefox-container-1", active: true },
   ]);
@@ -273,19 +369,43 @@ test("failed contextualIdentities.move rolls back order, shows error, and keeps 
   ctrl.destroy();
 });
 
-test("preview mode supports reordering without contextualIdentities API", async (t) => {
-  const { doc, win, listEl } = createPickerFakeDom("?preview=1");
-  const ctrl = await createPickerController({ browserApi: {}, doc, win });
+test("preview mode (?preview=1) persists reordering in Manage containers across subsequent edits", async (t) => {
+  const dom = createManagePickerFakeDom("?preview=1");
+  const ctrl = await createPickerController({
+    browserApi: undefined,
+    doc: dom.doc,
+    win: dom.win,
+  });
   t.after(() => ctrl.destroy());
 
-  assert.equal(listEl.children.length, 5);
-  assert.ok(findHandle(listEl.children[0]));
-  assert.equal(findHandle(listEl.children[4]), null);
-
-  assert.equal(doc.dispatchKeyDown("ArrowDown", { altKey: true }), true);
+  await dom.manageBtn.dispatch("click");
   await flushMicrotasks();
+  assert.equal(dom.manageListEl.children.length, 4);
+  assert.ok(findHandle(dom.manageListEl.children[0]));
+
+  const firstHandle = findHandle(dom.manageListEl.children[0]);
+  firstHandle.focus();
+  assert.equal(dom.doc.dispatchKeyDown("ArrowDown", { target: firstHandle }), true);
+  await flushMicrotasks();
+
+  // Edit the second row (now Personal) and verify the reordered sequence persists after reloadContainers
+  const [editBtn] = getRowActionButtons(dom.manageListEl.children[1]);
+  await editBtn.dispatch("click");
+  dom.manageNameInput.value = "Home";
+  await dom.manageForm.dispatch("submit");
+  await flushMicrotasks();
+
   assert.deepEqual(
-    listEl.children.map((el) => el.dataset.cookieStoreId),
+    dom.manageListEl.children.map((el) => el.dataset.cookieStoreId),
+    [
+      "firefox-container-2",
+      "firefox-container-1",
+      "firefox-container-3",
+      "firefox-container-4",
+    ]
+  );
+  assert.deepEqual(
+    dom.listEl.children.map((el) => el.dataset.cookieStoreId),
     [
       "firefox-container-2",
       "firefox-container-1",
@@ -294,6 +414,7 @@ test("preview mode supports reordering without contextualIdentities API", async 
       "firefox-default",
     ]
   );
+  assert.equal(ctrl.getState().allContainers[1].name, "Home");
 
   ctrl.destroy();
 });

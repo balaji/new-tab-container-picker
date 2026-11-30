@@ -32,38 +32,6 @@ function createDefaultIconElement(doc) {
   return svg;
 }
 
-function createDragHandleElement(doc) {
-  const handleEl = doc.createElement("span");
-  handleEl.className = "container-drag-handle";
-  handleEl.setAttribute("aria-hidden", "true");
-  handleEl.setAttribute("title", "Drag to reorder (or Alt+Up / Alt+Down)");
-
-  const svg = doc.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("class", "container-drag-handle-icon");
-  svg.setAttribute("viewBox", "0 0 16 16");
-  svg.setAttribute("fill", "currentColor");
-  svg.setAttribute("aria-hidden", "true");
-
-  const dotPositions = [
-    [5.5, 4],
-    [10.5, 4],
-    [5.5, 8],
-    [10.5, 8],
-    [5.5, 12],
-    [10.5, 12],
-  ];
-  for (const [cx, cy] of dotPositions) {
-    const circle = doc.createElementNS(SVG_NS, "circle");
-    circle.setAttribute("cx", String(cx));
-    circle.setAttribute("cy", String(cy));
-    circle.setAttribute("r", "1.25");
-    svg.append(circle);
-  }
-
-  handleEl.append(svg);
-  return handleEl;
-}
-
 /**
  * Create the visual icon element for a Default or named Firefox container row.
  * @param {Document} doc
@@ -100,9 +68,6 @@ export function createContainerIconElement(doc, container) {
  *   searchInput: HTMLElement,
  *   onHoverIndex?: (index: number) => void,
  *   onSelectContainer?: (cookieStoreId: string) => void,
- *   onHandlePointerDown?: (event: PointerEvent, itemEl: HTMLElement, handleEl: HTMLElement) => void,
- *   isPointerDragging?: () => boolean,
- *   shouldSuppressClick?: () => boolean,
  * }} deps
  */
 export function createListRenderer({
@@ -112,9 +77,6 @@ export function createListRenderer({
   searchInput,
   onHoverIndex,
   onSelectContainer,
-  onHandlePointerDown,
-  isPointerDragging,
-  shouldSuppressClick,
 }) {
   /**
    * Sync aria-selected across rendered options and aria-activedescendant on the search input.
@@ -144,39 +106,13 @@ export function createListRenderer({
   }
 
   /**
-   * Re-index rendered option IDs after an in-place DOM move and refresh active ARIA highlight.
-   * @param {number} activeIndex
-   * @param {{ scroll?: boolean }} [options]
-   */
-  function syncItemIndices(activeIndex, { scroll = false } = {}) {
-    const items = listEl.querySelectorAll(".container-item");
-    items.forEach((el, idx) => {
-      el.id = `container-option-${idx}`;
-    });
-    updateActiveHighlight(activeIndex, { scroll });
-  }
-
-  /**
    * Render the filtered list of containers and toggle empty state visibility.
    * @param {Array<object>} containers
    * @param {number} activeIndex
-   * @param {{ shortcutChars?: Map<string, string> | null, reorderable?: boolean }} [options]
+   * @param {{ shortcutChars?: Map<string, string> | null }} [options]
    */
-  function render(
-    containers,
-    activeIndex,
-    { shortcutChars = null, reorderable = false } = {}
-  ) {
+  function render(containers, activeIndex, { shortcutChars = null } = {}) {
     const fragment = doc.createDocumentFragment();
-
-    if (reorderable) {
-      listEl.setAttribute(
-        "aria-description",
-        "Use Alt plus Up or Down arrow to reorder containers"
-      );
-    } else {
-      listEl.removeAttribute("aria-description");
-    }
 
     containers.forEach((container, index) => {
       const li = doc.createElement("li");
@@ -184,7 +120,6 @@ export function createListRenderer({
       li.setAttribute("role", "option");
       li.setAttribute("aria-selected", index === activeIndex ? "true" : "false");
       li.dataset.cookieStoreId = container.cookieStoreId;
-      li.dataset.containerName = String(container.name ?? "");
 
       if (container.isDefault) {
         li.className = "container-item container-item--default";
@@ -216,22 +151,9 @@ export function createListRenderer({
         badgeEl.className = "container-badge";
         badgeEl.textContent = DEFAULT_COOKIE_STORE_ID;
         li.append(badgeEl);
-      } else if (reorderable) {
-        const dragHandleEl = createDragHandleElement(doc);
-        dragHandleEl.addEventListener("pointerdown", (event) => {
-          onHandlePointerDown?.(event, li, dragHandleEl);
-        });
-        dragHandleEl.addEventListener("click", (event) => {
-          event.preventDefault();
-          event.stopPropagation();
-        });
-        li.append(dragHandleEl);
       }
 
       li.addEventListener("mouseenter", () => {
-        if (isPointerDragging?.()) {
-          return;
-        }
         const items = listEl.querySelectorAll(".container-item");
         const currentIndex = Array.prototype.indexOf.call(items, li);
         if (currentIndex >= 0) {
@@ -241,12 +163,6 @@ export function createListRenderer({
 
       li.addEventListener("click", (event) => {
         event.preventDefault();
-        if (
-          shouldSuppressClick?.() ||
-          event.target?.closest?.(".container-drag-handle")
-        ) {
-          return;
-        }
         onSelectContainer?.(container.cookieStoreId);
       });
 
@@ -265,6 +181,5 @@ export function createListRenderer({
   return {
     render,
     updateActiveHighlight,
-    syncItemIndices,
   };
 }

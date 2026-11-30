@@ -256,8 +256,9 @@ export class FakeElement {
   }
 
   querySelectorAll(selector) {
-    if (selector === ".container-item") {
-      return this.children.filter((c) => c.classList.contains("container-item"));
+    if (selector.startsWith(".")) {
+      const token = selector.slice(1);
+      return this.children.filter((c) => c.classList?.contains(token));
     }
     return [];
   }
