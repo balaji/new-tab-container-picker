@@ -135,6 +135,8 @@ test("pointer drag in Manage containers reorders downward/upward, updates picker
 
   // Clicking handle without moving does not reorder
   const firstHandle = findHandle(dom.manageListEl.children[0]);
+  const expectedTitle = "Drag to reorder (or Up / Down arrow)";
+  assert.equal(firstHandle.getAttribute("title"), expectedTitle);
   await firstHandle.dispatch("pointerdown", {
     button: 0,
     pointerId: 1,
@@ -145,25 +147,52 @@ test("pointer drag in Manage containers reorders downward/upward, updates picker
     true
   );
   assert.equal(
+    dom.manageListEl.classList.contains("manage-container-list--dragging"),
+    true
+  );
+  assert.equal(
     dom.manageListEl.children[0].classList.contains("manage-item--dragging"),
     true
   );
+  assert.equal(firstHandle.getAttribute("title"), null);
 
   // Secondary pointer is ignored during active drag
   dom.doc.dispatchEvent({ type: "pointermove", pointerId: 99, clientY: 160 });
-  assert.equal(dom.manageListEl.getAttribute("data-drop"), null);
+  for (const row of dom.manageListEl.children) {
+    assert.equal(row.style.getPropertyValue("translate"), "");
+  }
 
   dom.doc.dispatchEvent({ type: "pointerup", pointerId: 1, clientY: 21 });
   await flushMicrotasks();
   assert.equal(moveCalls.length, 0);
+  assert.equal(
+    dom.manageListEl.classList.contains("manage-container-list--dragging"),
+    false
+  );
+  assert.equal(firstHandle.getAttribute("title"), expectedTitle);
 
   // Wait past click suppression window, then drag Personal (0) down to index 2
   await new Promise((resolve) => setTimeout(resolve, 120));
   const handle0 = findHandle(dom.manageListEl.children[0]);
   await handle0.dispatch("pointerdown", { button: 0, pointerId: 2, clientY: 21 });
   dom.doc.dispatchEvent({ type: "pointermove", pointerId: 2, clientY: 240 });
-  assert.equal(dom.manageListEl.getAttribute("data-drop"), "vertical");
-  assert.ok(dom.manageListEl.style.getPropertyValue("--drop-y"));
+  assert.equal(
+    dom.manageListEl.classList.contains("manage-container-list--dragging"),
+    true
+  );
+  assert.equal(handle0.getAttribute("title"), null);
+  assert.equal(
+    dom.manageListEl.children[0].style.getPropertyValue("translate"),
+    "0px 94px"
+  );
+  assert.equal(
+    dom.manageListEl.children[1].style.getPropertyValue("translate"),
+    "0px -47px"
+  );
+  assert.equal(
+    dom.manageListEl.children[2].style.getPropertyValue("translate"),
+    "0px -47px"
+  );
 
   dom.doc.dispatchEvent({ type: "pointerup", pointerId: 2, clientY: 240 });
   await flushMicrotasks();
@@ -172,8 +201,14 @@ test("pointer drag in Manage containers reorders downward/upward, updates picker
     dom.doc.documentElement.classList.contains("is-dragging-container"),
     false
   );
-  assert.equal(dom.manageListEl.getAttribute("data-drop"), null);
-  assert.equal(dom.manageListEl.style.getPropertyValue("--drop-y"), "");
+  assert.equal(
+    dom.manageListEl.classList.contains("manage-container-list--dragging"),
+    false
+  );
+  assert.equal(handle0.getAttribute("title"), expectedTitle);
+  for (const row of dom.manageListEl.children) {
+    assert.equal(row.style.getPropertyValue("translate"), "");
+  }
   assert.deepEqual(
     dom.manageListEl.children.map((el) => el.dataset.cookieStoreId),
     ["firefox-container-2", "firefox-container-3", "firefox-container-1"]
@@ -204,9 +239,21 @@ test("pointer drag in Manage containers reorders downward/upward, updates picker
   const handleWork = findHandle(dom.manageListEl.children[1]);
   await handleWork.dispatch("pointerdown", { button: 0, pointerId: 3, clientY: 68 });
   dom.doc.dispatchEvent({ type: "pointermove", pointerId: 3, clientY: 5 });
+  assert.equal(
+    dom.manageListEl.children[1].style.getPropertyValue("translate"),
+    "0px -47px"
+  );
+  assert.equal(
+    dom.manageListEl.children[0].style.getPropertyValue("translate"),
+    "0px 47px"
+  );
+  assert.equal(dom.manageListEl.children[2].style.getPropertyValue("translate"), "");
   dom.doc.dispatchEvent({ type: "pointerup", pointerId: 3, clientY: 5 });
   await flushMicrotasks();
 
+  for (const row of dom.manageListEl.children) {
+    assert.equal(row.style.getPropertyValue("translate"), "");
+  }
   assert.deepEqual(
     dom.manageListEl.children.map((el) => el.dataset.cookieStoreId),
     ["firefox-container-3", "firefox-container-2", "firefox-container-1"]
@@ -233,16 +280,31 @@ test("Escape cancels an active drag in Manage containers without reordering or c
   await flushMicrotasks();
 
   const handle = findHandle(dom.manageListEl.children[0]);
+  const expectedTitle = "Drag to reorder (or Up / Down arrow)";
   await handle.dispatch("pointerdown", { button: 0, pointerId: 4, clientY: 21 });
   dom.doc.dispatchEvent({ type: "pointermove", pointerId: 4, clientY: 120 });
-  assert.equal(dom.manageListEl.getAttribute("data-drop"), "vertical");
+  assert.equal(
+    dom.manageListEl.classList.contains("manage-container-list--dragging"),
+    true
+  );
+  assert.equal(handle.getAttribute("title"), null);
+  assert.equal(
+    dom.manageListEl.children[1].style.getPropertyValue("translate"),
+    "0px -47px"
+  );
 
   assert.equal(dom.doc.dispatchKeyDown("Escape"), true);
   assert.equal(ctrl.getState().isManaging, true);
   assert.equal(dom.manageView.hidden, false);
   assert.equal(moveCalls.length, 0);
-  assert.equal(dom.manageListEl.getAttribute("data-drop"), null);
-  assert.equal(dom.manageListEl.children[0].style.getPropertyValue("translate"), "");
+  assert.equal(
+    dom.manageListEl.classList.contains("manage-container-list--dragging"),
+    false
+  );
+  assert.equal(handle.getAttribute("title"), expectedTitle);
+  for (const row of dom.manageListEl.children) {
+    assert.equal(row.style.getPropertyValue("translate"), "");
+  }
   assert.equal(dom.announcerEl.textContent, "Reordering Personal canceled");
 
   // Second Escape with no active drag closes Manage containers back to picker

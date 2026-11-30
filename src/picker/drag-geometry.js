@@ -1,5 +1,3 @@
-const EDGE_MARKER_OFFSET_PX = 2.5;
-
 /**
  * Move an existing node atomically using Element.prototype.moveBefore when available,
  * falling back to referenceNode.before(node) or parent.append(node).
@@ -36,108 +34,123 @@ export function finishAnimations(el) {
 }
 
 /**
- * Clear drop-marker attributes and custom properties from the list container.
- * @param {HTMLElement | null | undefined} listEl
+ * Measure the vertical gap (in px) between consecutive reorderable rows.
+ * @param {Array<HTMLElement>} reorderableItems
+ * @returns {number}
  */
-export function clearDropMarker(listEl) {
-  if (!listEl) {
-    return;
+export function computeListGap(reorderableItems) {
+  if (!Array.isArray(reorderableItems) || reorderableItems.length < 2) {
+    return 0;
   }
-  listEl.removeAttribute?.("data-drop");
-  listEl.style?.removeProperty?.("--drop-x");
-  listEl.style?.removeProperty?.("--drop-y");
-  listEl.style?.removeProperty?.("--drop-w");
+  const first = reorderableItems[0];
+  const second = reorderableItems[1];
+  const firstBottom = (first?.offsetTop ?? 0) + (first?.offsetHeight ?? 0);
+  return Math.max(0, (second?.offsetTop ?? 0) - firstBottom);
 }
 
 /**
- * Compute the drop target index among non-default siblings using layout midpoints.
- * @param {HTMLElement} listEl
- * @param {number} clientY
+ * Clamp the dragged row's vertical translation so it remains within the list bounds.
+ * @param {number} rawDeltaY
  * @param {Array<HTMLElement>} reorderableItems
  * @param {number} fromIndex
  * @returns {number}
  */
-export function computeTargetIndex(listEl, clientY, reorderableItems, fromIndex) {
-  const listRect = listEl.getBoundingClientRect?.() ?? { top: 0 };
-  const pointerY =
-    clientY - listRect.top - (listEl.clientTop || 0) + (listEl.scrollTop || 0);
+export function clampDragDeltaY(rawDeltaY, reorderableItems, fromIndex) {
+  if (
+    !Array.isArray(reorderableItems) ||
+    reorderableItems.length === 0 ||
+    fromIndex < 0 ||
+    fromIndex >= reorderableItems.length
+  ) {
+    return rawDeltaY;
+  }
+  const first = reorderableItems[0];
+  const last = reorderableItems[reorderableItems.length - 1];
+  const dragged = reorderableItems[fromIndex];
+  const firstTop = first?.offsetTop ?? 0;
+  const lastBottom = (last?.offsetTop ?? 0) + (last?.offsetHeight ?? 0);
+  const draggedTop = dragged?.offsetTop ?? 0;
+  const draggedHeight = dragged?.offsetHeight ?? 0;
+  const minDelta = firstTop - draggedTop;
+  const maxDelta = lastBottom - (draggedTop + draggedHeight);
+  return Math.max(minDelta, Math.min(maxDelta, rawDeltaY));
+}
+
+/**
+ * Compute the drop target index among non-default siblings using the dragged item's
+ * visual vertical center against midpoints between consecutive candidate slot centers.
+ * @param {number} dragCenterY
+ * @param {Array<HTMLElement>} reorderableItems
+ * @param {number} fromIndex
+ * @param {number} gap
+ * @returns {number}
+ */
+export function computeTargetIndex(dragCenterY, reorderableItems, fromIndex, gap) {
+  if (!Array.isArray(reorderableItems) || reorderableItems.length < 2) {
+    return 0;
+  }
+  const draggedHeight = reorderableItems[fromIndex]?.offsetHeight ?? 0;
+  const firstTop = reorderableItems[0]?.offsetTop ?? 0;
   const otherItems = reorderableItems.filter((_, idx) => idx !== fromIndex);
 
+  let slotTop = firstTop;
+  let slotCenter = slotTop + draggedHeight / 2;
+
   for (let k = 0; k < otherItems.length; k += 1) {
-    const sibling = otherItems[k];
-    const midpoint = (sibling.offsetTop ?? 0) + (sibling.offsetHeight ?? 0) / 2;
-    if (pointerY < midpoint) {
+    const nextSlotTop = slotTop + (otherItems[k]?.offsetHeight ?? 0) + gap;
+    const nextSlotCenter = nextSlotTop + draggedHeight / 2;
+    const midpoint = (slotCenter + nextSlotCenter) / 2;
+    if (dragCenterY < midpoint) {
       return k;
     }
+    slotTop = nextSlotTop;
+    slotCenter = nextSlotCenter;
   }
 
   return otherItems.length;
 }
 
 /**
- * Position or hide the fixed drop marker line + ring in the gap for targetIndex.
+ * Shift non-dragging sibling rows out of the way to preview the open drop slot.
  * @param {{
- *   listEl: HTMLElement | null | undefined,
- *   scrollEl: HTMLElement | null | undefined,
- *   otherItems: Array<HTMLElement>,
- *   defaultItem: HTMLElement | null,
+ *   reorderableItems: Array<HTMLElement>,
  *   fromIndex: number,
  *   targetIndex: number,
+ *   shiftDistance: number,
  * }} params
  */
-export function updateDropMarker({
-  listEl,
-  scrollEl,
-  otherItems,
-  defaultItem,
+export function applySiblingDisplacements({
+  reorderableItems,
   fromIndex,
   targetIndex,
+  shiftDistance,
 }) {
-  if (!listEl) {
-    return;
+  for (let i = 0; i < reorderableItems.length; i += 1) {
+    if (i === fromIndex) {
+      continue;
+    }
+    const el = reorderableItems[i];
+    if (targetIndex < fromIndex && i >= targetIndex && i < fromIndex) {
+      el.style?.setProperty?.("translate", `0px ${shiftDistance}px`);
+    } else if (targetIndex > fromIndex && i > fromIndex && i <= targetIndex) {
+      el.style?.setProperty?.("translate", `0px ${-shiftDistance}px`);
+    } else {
+      el.style?.removeProperty?.("translate");
+    }
   }
-  if (targetIndex === fromIndex) {
-    clearDropMarker(listEl);
-    return;
+}
+
+/**
+ * Remove inline `translate` displacements from reorderable rows.
+ * @param {Array<HTMLElement>} reorderableItems
+ * @param {HTMLElement | null} [excludeEl]
+ */
+export function clearSiblingDisplacements(reorderableItems, excludeEl = null) {
+  for (const el of reorderableItems) {
+    if (el !== excludeEl) {
+      el?.style?.removeProperty?.("translate");
+    }
   }
-
-  const prevItem = targetIndex > 0 ? otherItems[targetIndex - 1] : null;
-  const nextItem = targetIndex < otherItems.length ? otherItems[targetIndex] : null;
-  const prevRect = prevItem?.getBoundingClientRect?.() ?? null;
-  const nextRect = nextItem?.getBoundingClientRect?.() ?? null;
-
-  let y = null;
-  if (prevRect && nextRect) {
-    y = (prevRect.bottom + nextRect.top) / 2;
-  } else if (nextRect) {
-    y = nextRect.top - EDGE_MARKER_OFFSET_PX;
-  } else if (prevRect) {
-    const defaultRect = defaultItem?.getBoundingClientRect?.() ?? null;
-    y = defaultRect
-      ? (prevRect.bottom + defaultRect.top) / 2
-      : prevRect.bottom + EDGE_MARKER_OFFSET_PX;
-  }
-
-  const refRect = nextRect ?? prevRect;
-  if (!refRect || typeof y !== "number") {
-    clearDropMarker(listEl);
-    return;
-  }
-
-  const scrollRect = scrollEl?.getBoundingClientRect?.() ?? null;
-  if (
-    scrollRect &&
-    scrollRect.height > 0 &&
-    (y < scrollRect.top || y > scrollRect.bottom)
-  ) {
-    clearDropMarker(listEl);
-    return;
-  }
-
-  listEl.setAttribute?.("data-drop", "vertical");
-  listEl.style?.setProperty?.("--drop-x", `${refRect.left}px`);
-  listEl.style?.setProperty?.("--drop-y", `${y}px`);
-  listEl.style?.setProperty?.("--drop-w", `${refRect.width}px`);
 }
 
 /**

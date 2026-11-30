@@ -119,7 +119,7 @@
   border-radius: 8px;
   border: 1px solid color-mix(in oklab, var(--container-color) 20%, transparent);
   border-inline-start: 3px solid var(--container-color);
-  background-color: color-mix(in oklab, var(--container-color) 12%, transparent);
+  background-color: color-mix(in oklab, var(--container-color) 12%, var(--surface-canvas));
   color: var(--text-primary);
   scroll-margin: 8px;
   transition:
