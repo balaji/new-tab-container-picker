@@ -39,6 +39,7 @@ export function createMockBrowser(initial = {}) {
   }
 
   const localStore = { ...(initial.localStorage ?? {}) };
+  const sessionStore = { ...(initial.sessionStorage ?? {}) };
   const grantedPermissions = new Set(initial.permissions ?? ["tabs", "sessions"]);
   const grantedOrigins = new Set(initial.origins ?? []);
 
@@ -59,6 +60,7 @@ export function createMockBrowser(initial = {}) {
   const runtimeOnStartup = createEventEmitter();
   const runtimeOnMessage = createEventEmitter();
   const webRequestListeners = new Map();
+  const webRequestRedirectListeners = new Map();
 
   const webRequestApi = {
     onBeforeRequest: {
@@ -70,6 +72,17 @@ export function createMockBrowser(initial = {}) {
       },
       hasListener(fn) {
         return webRequestListeners.has(fn);
+      },
+    },
+    onBeforeRedirect: {
+      addListener(fn, filter) {
+        webRequestRedirectListeners.set(fn, { filter });
+      },
+      removeListener(fn) {
+        webRequestRedirectListeners.delete(fn);
+      },
+      hasListener(fn) {
+        return webRequestRedirectListeners.has(fn);
       },
     },
   };
@@ -172,6 +185,18 @@ export function createMockBrowser(initial = {}) {
         }
         return copy;
       },
+      async getAll(opts = {}) {
+        const types = opts.windowTypes;
+        return [...windowsMap.values()]
+          .filter((w) => !types || types.includes(w.type))
+          .map((w) => ({ ...w }));
+      },
+      async update(windowId, props) {
+        const win = windowsMap.get(windowId);
+        if (!win) throw new Error(`No window ${windowId}`);
+        Object.assign(win, props);
+        return { ...win };
+      },
       async remove(windowId) {
         const win = windowsMap.get(windowId);
         if (!win) throw new Error(`No window ${windowId}`);
@@ -198,6 +223,20 @@ export function createMockBrowser(initial = {}) {
     },
     storage: {
       onChanged: storageOnChanged,
+      session: {
+        async get(key) {
+          if (typeof key === "string") {
+            return key in sessionStore ? { [key]: sessionStore[key] } : {};
+          }
+          return { ...sessionStore };
+        },
+        async set(obj) {
+          Object.assign(sessionStore, obj);
+        },
+        async remove(key) {
+          delete sessionStore[key];
+        },
+      },
       local: {
         async get(key) {
           if (typeof key === "string") {
@@ -280,6 +319,7 @@ export function createMockBrowser(initial = {}) {
     tabsMap,
     windowsMap,
     localStore,
+    sessionStore,
     createdTabsLog,
     updatedTabsLog,
     removedTabsLog,
@@ -315,6 +355,11 @@ export function createMockBrowser(initial = {}) {
         results.push(await fn(details));
       }
       return results;
+    },
+    simulateBeforeRedirect(details) {
+      for (const fn of [...webRequestRedirectListeners.keys()]) {
+        fn(details);
+      }
     },
     async simulateNewTab(overrides = {}) {
       const id = nextIds.tab++;

@@ -27,6 +27,7 @@ const EXTERNAL_LINK_REQUEST_FILTER = Object.freeze({
  *   },
  *   externalLinkWatcher: { clearAll: () => void },
  *   onBeforeRequest: (details: object) => Promise<object>,
+ *   onBeforeRedirect?: (details: object) => void,
  *   debugLog?: (event: string, data?: Record<string, unknown>) => void,
  * }} deps
  */
@@ -35,9 +36,11 @@ export function createPermissionsController({
   settingsState,
   externalLinkWatcher,
   onBeforeRequest,
+  onBeforeRedirect,
   debugLog = () => {},
 }) {
   let webRequestListenerAttached = false;
+  let webRequestRedirectListenerAttached = false;
 
   async function revokeFeatureSetting(storageKey) {
     try {
@@ -81,12 +84,26 @@ export function createPermissionsController({
       ]);
       webRequestListenerAttached = true;
       debugLog("webRequest:attached");
-      return true;
     } catch (error) {
       webRequestListenerAttached = false;
       debugLog("webRequest:attach-failed", { error: error?.message });
       return false;
     }
+
+    const onBeforeRedirectApi = browserApi.webRequest?.onBeforeRedirect;
+    if (
+      !webRequestRedirectListenerAttached &&
+      typeof onBeforeRedirect === "function" &&
+      typeof onBeforeRedirectApi?.addListener === "function"
+    ) {
+      try {
+        onBeforeRedirectApi.addListener(onBeforeRedirect, EXTERNAL_LINK_REQUEST_FILTER);
+        webRequestRedirectListenerAttached = true;
+      } catch {
+        webRequestRedirectListenerAttached = false;
+      }
+    }
+    return true;
   }
 
   function detachWebRequestListener() {
@@ -95,6 +112,10 @@ export function createPermissionsController({
       browserApi.webRequest?.onBeforeRequest?.removeListener?.(onBeforeRequest);
       webRequestListenerAttached = false;
       debugLog("webRequest:detached");
+    }
+    if (webRequestRedirectListenerAttached) {
+      browserApi.webRequest?.onBeforeRedirect?.removeListener?.(onBeforeRedirect);
+      webRequestRedirectListenerAttached = false;
     }
   }
 

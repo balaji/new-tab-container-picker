@@ -13,6 +13,7 @@ import {
   DEFAULT_SETTINGS,
   STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH,
   STORAGE_KEY_CONTAINER_GROUP_ORDER,
+  STORAGE_KEY_FOCUS_EXISTING_TAB,
   STORAGE_KEY_GROUP_BY_CONTAINER,
   STORAGE_KEY_OPEN_ON_EXTERNAL_LINK,
   STORAGE_KEY_OPEN_ON_NEW_TAB,
@@ -28,6 +29,8 @@ import {
  *   elements: {
  *     openOnNewTabInput?: HTMLInputElement | null,
  *     openOnExternalLinkInput?: HTMLInputElement | null,
+ *     focusExistingTabInput?: HTMLInputElement | null,
+ *     focusExistingTabRow?: HTMLElement | null,
  *     autoOpenInput?: HTMLInputElement | null,
  *     groupByContainerInput?: HTMLInputElement | null,
  *     containerGroupOrderSelect?: HTMLSelectElement | null,
@@ -48,6 +51,8 @@ export function createSettingsForm({
   const {
     openOnNewTabInput,
     openOnExternalLinkInput,
+    focusExistingTabInput,
+    focusExistingTabRow,
     autoOpenInput,
     groupByContainerInput,
     containerGroupOrderSelect,
@@ -57,28 +62,43 @@ export function createSettingsForm({
   const checkboxBindings = [
     { key: STORAGE_KEY_OPEN_ON_NEW_TAB, input: openOnNewTabInput },
     { key: STORAGE_KEY_OPEN_ON_EXTERNAL_LINK, input: openOnExternalLinkInput },
+    { key: STORAGE_KEY_FOCUS_EXISTING_TAB, input: focusExistingTabInput },
     { key: STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH, input: autoOpenInput },
     { key: STORAGE_KEY_GROUP_BY_CONTAINER, input: groupByContainerInput },
   ];
 
   let currentSettings = { ...DEFAULT_SETTINGS };
 
+  function syncSubRowState(row, control, disabled) {
+    if (control) {
+      control.disabled = disabled;
+    }
+    if (row) {
+      if (typeof row.classList?.toggle === "function") {
+        row.classList.toggle("setting-row--disabled", disabled);
+      } else {
+        row.className = disabled
+          ? "setting-row setting-row--sub setting-row--disabled"
+          : "setting-row setting-row--sub";
+      }
+    }
+  }
+
+  function syncFocusExistingTabControl() {
+    syncSubRowState(
+      focusExistingTabRow,
+      focusExistingTabInput,
+      !currentSettings[STORAGE_KEY_OPEN_ON_EXTERNAL_LINK]
+    );
+  }
+
   function syncContainerGroupOrderControl() {
     const disabled = !currentSettings[STORAGE_KEY_GROUP_BY_CONTAINER];
     if (containerGroupOrderSelect) {
       containerGroupOrderSelect.value =
         currentSettings[STORAGE_KEY_CONTAINER_GROUP_ORDER];
-      containerGroupOrderSelect.disabled = disabled;
     }
-    if (containerGroupOrderRow) {
-      if (typeof containerGroupOrderRow.classList?.toggle === "function") {
-        containerGroupOrderRow.classList.toggle("setting-row--disabled", disabled);
-      } else {
-        containerGroupOrderRow.className = disabled
-          ? "setting-row setting-row--sub setting-row--disabled"
-          : "setting-row setting-row--sub";
-      }
-    }
+    syncSubRowState(containerGroupOrderRow, containerGroupOrderSelect, disabled);
   }
 
   function syncControls() {
@@ -87,6 +107,7 @@ export function createSettingsForm({
         input.checked = Boolean(currentSettings[key]);
       }
     }
+    syncFocusExistingTabControl();
     syncContainerGroupOrderControl();
   }
 
@@ -99,6 +120,9 @@ export function createSettingsForm({
         throw new Error("Storage unavailable");
       }
       currentSettings[key] = nextValue;
+      if (key === STORAGE_KEY_OPEN_ON_EXTERNAL_LINK) {
+        syncFocusExistingTabControl();
+      }
       if (key === STORAGE_KEY_GROUP_BY_CONTAINER) {
         syncContainerGroupOrderControl();
       }
@@ -175,6 +199,14 @@ export function createSettingsForm({
     }
   }
 
+  function handleFocusExistingTabChange() {
+    return saveBooleanSetting(
+      STORAGE_KEY_FOCUS_EXISTING_TAB,
+      focusExistingTabInput,
+      Boolean(focusExistingTabInput?.checked)
+    );
+  }
+
   function handleAutoOpenChange() {
     return saveBooleanSetting(
       STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH,
@@ -234,6 +266,13 @@ export function createSettingsForm({
     }
 
     if (
+      changedKeys.has(STORAGE_KEY_OPEN_ON_EXTERNAL_LINK) ||
+      changedKeys.has(STORAGE_KEY_FOCUS_EXISTING_TAB)
+    ) {
+      syncFocusExistingTabControl();
+    }
+
+    if (
       changedKeys.has(STORAGE_KEY_GROUP_BY_CONTAINER) ||
       changedKeys.has(STORAGE_KEY_CONTAINER_GROUP_ORDER)
     ) {
@@ -277,6 +316,7 @@ export function createSettingsForm({
   function attachListeners() {
     listeners.addDom(openOnNewTabInput, "change", handleOpenOnNewTabChange);
     listeners.addDom(openOnExternalLinkInput, "change", handleOpenOnExternalLinkChange);
+    listeners.addDom(focusExistingTabInput, "change", handleFocusExistingTabChange);
     listeners.addDom(autoOpenInput, "change", handleAutoOpenChange);
     listeners.addDom(groupByContainerInput, "change", handleGroupByContainerChange);
     listeners.addDom(
