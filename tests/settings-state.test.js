@@ -31,6 +31,7 @@ test("init loads openOnNewTab, openOnExternalLink, autoOpenSingleMatch, and grou
   assert.deepEqual(defaultState.getSettings(), {
     openOnNewTab: false,
     openOnExternalLink: false,
+    focusExistingTabOnExternalLink: false,
     autoOpenSingleMatch: false,
     extensionEnabled: true,
     groupTabsByContainer: false,
@@ -55,6 +56,7 @@ test("init loads openOnNewTab, openOnExternalLink, autoOpenSingleMatch, and grou
   assert.deepEqual(enabledState.getSettings(), {
     openOnNewTab: true,
     openOnExternalLink: true,
+    focusExistingTabOnExternalLink: false,
     autoOpenSingleMatch: true,
     extensionEnabled: true,
     groupTabsByContainer: true,
@@ -97,6 +99,7 @@ test("handleStorageChanged guards non-local areas and normalizes invalid values"
   assert.deepEqual(state.getSettings(), {
     openOnNewTab: false,
     openOnExternalLink: true,
+    focusExistingTabOnExternalLink: false,
     autoOpenSingleMatch: true,
     extensionEnabled: true,
     groupTabsByContainer: true,
@@ -121,6 +124,7 @@ test("handleStorageChanged guards non-local areas and normalizes invalid values"
   assert.deepEqual(state.getSettings(), {
     openOnNewTab: false,
     openOnExternalLink: false,
+    focusExistingTabOnExternalLink: false,
     autoOpenSingleMatch: false,
     extensionEnabled: true,
     groupTabsByContainer: false,

@@ -24,6 +24,7 @@ test("normalizeSettings fills defaults for missing, null, partial, or invalid-ty
   assert.deepEqual(DEFAULT_SETTINGS, {
     openOnNewTab: false,
     openOnExternalLink: false,
+    focusExistingTabOnExternalLink: false,
     autoOpenSingleMatch: false,
     extensionEnabled: true,
     groupTabsByContainer: false,
@@ -59,6 +60,7 @@ test("normalizeSettings fills defaults for missing, null, partial, or invalid-ty
     {
       openOnNewTab: true,
       openOnExternalLink: true,
+      focusExistingTabOnExternalLink: false,
       autoOpenSingleMatch: true,
       extensionEnabled: true,
       groupTabsByContainer: true,
@@ -88,6 +90,7 @@ test("loadSettings reads storage keys safely and falls back to defaults on error
   assert.deepEqual(await loadSettings(storage), {
     openOnNewTab: true,
     openOnExternalLink: true,
+    focusExistingTabOnExternalLink: false,
     autoOpenSingleMatch: true,
     extensionEnabled: true,
     groupTabsByContainer: true,
@@ -97,6 +100,7 @@ test("loadSettings reads storage keys safely and falls back to defaults on error
   assert.deepEqual(requestedKeys, [
     STORAGE_KEY_OPEN_ON_NEW_TAB,
     STORAGE_KEY_OPEN_ON_EXTERNAL_LINK,
+    "focusExistingTabOnExternalLink",
     STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH,
     STORAGE_KEY_EXTENSION_ENABLED,
     STORAGE_KEY_GROUP_BY_CONTAINER,

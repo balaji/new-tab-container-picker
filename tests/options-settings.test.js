@@ -22,6 +22,7 @@ test("options page loads shortcut and toggle defaults, stored values, and permis
   assert.deepEqual(ctrlA.getState(), {
     openOnNewTab: false,
     openOnExternalLink: false,
+    focusExistingTabOnExternalLink: false,
     autoOpenSingleMatch: false,
     extensionEnabled: true,
     groupTabsByContainer: false,

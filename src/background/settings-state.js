@@ -4,6 +4,7 @@ import {
   loadSettings,
   STORAGE_KEY_CONTAINER_GROUP_ORDER,
   STORAGE_KEY_EXTENSION_ENABLED,
+  STORAGE_KEY_FOCUS_EXISTING_TAB,
   STORAGE_KEY_GROUP_BY_CONTAINER,
   STORAGE_KEY_OPEN_ON_EXTERNAL_LINK,
   STORAGE_KEY_OPEN_ON_NEW_TAB,
@@ -51,6 +52,12 @@ export function createSettingsState(browserApi) {
       Boolean(
         current[STORAGE_KEY_EXTENSION_ENABLED] &&
           current[STORAGE_KEY_OPEN_ON_EXTERNAL_LINK]
+      ),
+    isFocusExistingTabEnabled: () =>
+      Boolean(
+        current[STORAGE_KEY_EXTENSION_ENABLED] &&
+          current[STORAGE_KEY_OPEN_ON_EXTERNAL_LINK] &&
+          current[STORAGE_KEY_FOCUS_EXISTING_TAB]
       ),
     isGroupByContainerEnabled: () =>
       Boolean(

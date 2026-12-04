@@ -1,10 +1,12 @@
 import { isOwnPickerUrl } from "./background/browser-actions.js";
 import { createClosedSessionCleaner } from "./background/closed-session-cleaner.js";
 import { createContainerGrouper } from "./background/container-grouper.js";
+import { createExistingTabMatcher } from "./background/existing-tab-matcher.js";
 import { createExternalLinkWatcher } from "./background/external-link-watcher.js";
 import { createMessageRouter } from "./background/message-router.js";
 import { createPermissionsController } from "./background/permissions-controller.js";
 import { createPickerLauncher } from "./background/picker-launcher.js";
+import { createRedirectTracker } from "./background/redirect-tracker.js";
 import { createSessionRestoreTracker } from "./background/session-restore-tracker.js";
 import { createSettingsState } from "./background/settings-state.js";
 import { createTabWatcher } from "./background/tab-watcher.js";
@@ -69,12 +71,21 @@ export function createBackgroundController(browserApi, options = {}) {
     coldCreateGraceMs: options.coldCreateGraceMs,
   });
 
+  const redirectTracker = createRedirectTracker(browserApi, {
+    isEnabled: () => settingsState.isFocusExistingTabEnabled(),
+  });
+  const existingTabMatcher = createExistingTabMatcher({
+    browserApi,
+    redirectTracker,
+  });
+
   const pickerLauncher = createPickerLauncher({
     browserApi,
     settingsState,
     tabWatcher,
     externalLinkWatcher,
     closedSessionCleaner,
+    existingTabMatcher,
     debugLog,
   });
 
@@ -86,11 +97,16 @@ export function createBackgroundController(browserApi, options = {}) {
     });
   };
 
+  const onBeforeRedirect = (details) => {
+    redirectTracker.handleBeforeRedirect(details);
+  };
+
   const permissionsController = createPermissionsController({
     browserApi,
     settingsState,
     externalLinkWatcher,
     onBeforeRequest,
+    onBeforeRedirect,
     debugLog,
   });
 
@@ -175,20 +191,27 @@ export function createBackgroundController(browserApi, options = {}) {
 
     listeners.addEvent(browserApi.tabs?.onUpdated, (tabId, changeInfo, updatedTab) => {
       externalLinkWatcher.handleTabUpdated(tabId, changeInfo, updatedTab);
+      const redirectPromise = redirectTracker.handleTabUpdated(
+        tabId,
+        changeInfo,
+        updatedTab
+      );
       const watcherPromise = tabWatcher.handleTabUpdated(tabId, changeInfo, updatedTab);
       if (settingsState.isGroupByContainerEnabled()) {
         return Promise.all([
+          redirectPromise,
           watcherPromise,
           containerGrouper.handleTabUpdated(tabId, changeInfo, updatedTab),
         ]);
       }
-      return watcherPromise;
+      return Promise.all([redirectPromise, watcherPromise]);
     });
 
     listeners.addEvent(browserApi.tabs?.onRemoved, async (tabId, removeInfo) => {
       externalLinkWatcher.handleTabRemoved(tabId);
       tabWatcher.handleTabRemoved(tabId);
       sessionRestoreTracker.handleTabRemoved(tabId);
+      await redirectTracker.handleTabRemoved(tabId);
       containerGrouper.forgetTab(tabId);
       if (settingsState.isGroupByContainerEnabled()) {
         await containerGrouper.handleTabRemoved(tabId, removeInfo);
@@ -316,6 +339,7 @@ export function createBackgroundController(browserApi, options = {}) {
       pickerLauncher.destroy();
       tabWatcher.destroy();
       externalLinkWatcher.destroy();
+      void redirectTracker.destroy();
       closedSessionCleaner.destroy();
       sessionRestoreTracker.destroy();
       containerGrouper.destroy();

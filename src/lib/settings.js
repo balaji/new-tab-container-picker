@@ -5,6 +5,7 @@ import {
 
 export const STORAGE_KEY_OPEN_ON_NEW_TAB = "openOnNewTab";
 export const STORAGE_KEY_OPEN_ON_EXTERNAL_LINK = "openOnExternalLink";
+export const STORAGE_KEY_FOCUS_EXISTING_TAB = "focusExistingTabOnExternalLink";
 export const STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH = "autoOpenSingleMatch";
 export const STORAGE_KEY_EXTENSION_ENABLED = "extensionEnabled";
 export const STORAGE_KEY_GROUP_BY_CONTAINER = "groupTabsByContainer";
@@ -21,6 +22,7 @@ export const VALID_CONTAINER_GROUP_ORDERS = Object.freeze([
 export const DEFAULT_SETTINGS = Object.freeze({
   [STORAGE_KEY_OPEN_ON_NEW_TAB]: false,
   [STORAGE_KEY_OPEN_ON_EXTERNAL_LINK]: false,
+  [STORAGE_KEY_FOCUS_EXISTING_TAB]: false,
   [STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH]: false,
   [STORAGE_KEY_EXTENSION_ENABLED]: true,
   [STORAGE_KEY_GROUP_BY_CONTAINER]: false,
@@ -31,6 +33,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
 const BOOLEAN_SETTING_KEYS = [
   STORAGE_KEY_OPEN_ON_NEW_TAB,
   STORAGE_KEY_OPEN_ON_EXTERNAL_LINK,
+  STORAGE_KEY_FOCUS_EXISTING_TAB,
   STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH,
   STORAGE_KEY_EXTENSION_ENABLED,
   STORAGE_KEY_GROUP_BY_CONTAINER,
@@ -66,7 +69,7 @@ export function normalizeSettingValue(key, rawValue) {
 /**
  * Normalize a raw settings record into a validated settings object with defaults.
  * @param {unknown} raw
- * @returns {{ openOnNewTab: boolean, openOnExternalLink: boolean, autoOpenSingleMatch: boolean, extensionEnabled: boolean, groupTabsByContainer: boolean, containerGroupOrder: string, containerShortcuts: Record<string, string> }}
+ * @returns {{ openOnNewTab: boolean, openOnExternalLink: boolean, focusExistingTabOnExternalLink: boolean, autoOpenSingleMatch: boolean, extensionEnabled: boolean, groupTabsByContainer: boolean, containerGroupOrder: string, containerShortcuts: Record<string, string> }}
  */
 export function normalizeSettings(raw) {
   const source = raw && typeof raw === "object" ? raw : {};
@@ -74,7 +77,7 @@ export function normalizeSettings(raw) {
   for (const key of SETTING_KEYS) {
     result[key] = normalizeSettingValue(key, source[key]);
   }
-  return /** @type {{ openOnNewTab: boolean, openOnExternalLink: boolean, autoOpenSingleMatch: boolean, extensionEnabled: boolean, groupTabsByContainer: boolean, containerGroupOrder: string, containerShortcuts: Record<string, string> }} */ (
+  return /** @type {{ openOnNewTab: boolean, openOnExternalLink: boolean, focusExistingTabOnExternalLink: boolean, autoOpenSingleMatch: boolean, extensionEnabled: boolean, groupTabsByContainer: boolean, containerGroupOrder: string, containerShortcuts: Record<string, string> }} */ (
     result
   );
 }

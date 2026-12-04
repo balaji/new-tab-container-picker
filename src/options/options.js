@@ -45,6 +45,8 @@ export async function createOptionsController(deps = {}) {
 
   const openOnNewTabInput = doc.getElementById("setting-open-on-new-tab");
   const openOnExternalLinkInput = doc.getElementById("setting-open-on-external-link");
+  const focusExistingTabInput = doc.getElementById("setting-focus-existing-tab");
+  const focusExistingTabRow = doc.getElementById("setting-focus-existing-tab-row");
   const autoOpenInput = doc.getElementById("setting-auto-open");
   const groupByContainerInput = doc.getElementById("setting-group-by-container");
   const containerGroupOrderSelect = doc.getElementById("setting-container-group-order");
@@ -82,6 +84,8 @@ export async function createOptionsController(deps = {}) {
     elements: {
       openOnNewTabInput,
       openOnExternalLinkInput,
+      focusExistingTabInput,
+      focusExistingTabRow,
       autoOpenInput,
       groupByContainerInput,
       containerGroupOrderSelect,

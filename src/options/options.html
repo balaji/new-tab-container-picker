@@ -83,11 +83,33 @@
         </span>
       </label>
 
+      <label
+        id="setting-focus-existing-tab-row"
+        class="setting-row setting-row--sub"
+        for="setting-focus-existing-tab"
+      >
+        <span class="setting-copy">
+          <span class="setting-title">Focus existing tab if already open</span>
+          <span id="setting-focus-existing-tab-desc" class="setting-description">
+            Switch to an already-open tab matching the link instead of opening a new tab.
+          </span>
+        </span>
+        <span class="toggle-control">
+          <input
+            id="setting-focus-existing-tab"
+            class="toggle-input"
+            type="checkbox"
+            aria-describedby="setting-focus-existing-tab-desc"
+          >
+          <span class="toggle-track" aria-hidden="true"></span>
+        </span>
+      </label>
+
       <label class="setting-row" for="setting-auto-open">
         <span class="setting-copy">
           <span class="setting-title">Auto-open on single search match</span>
           <span id="setting-auto-open-desc" class="setting-description">
-            Automatically open the matching container tab without pressing Enter as soon as your search narrows the list down to one result.
+            Automatically open the matching container tab without pressing Enter as soon as your search narrows down to one result.
           </span>
         </span>
         <span class="toggle-control">
@@ -105,7 +127,7 @@
         <span class="setting-copy">
           <span class="setting-title">Group tabs by container</span>
           <span id="setting-group-by-container-desc" class="setting-description">
-            Automatically organize unpinned container tabs into labeled container groups after pinned tabs, keeping Default tabs separate.
+            Automatically organize unpinned container tabs into labeled container groups after pinned tabs.
           </span>
         </span>
         <span class="toggle-control">

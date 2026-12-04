@@ -11,10 +11,11 @@ import { buildPickerTabUrl } from "./browser-actions.js";
  * restoring cancelled external navigations if picker launch fails.
  * @param {{
  *   browserApi: object,
- *   settingsState: { isNewTabModeEnabled: () => boolean, isExternalLinkModeEnabled: () => boolean },
+ *   settingsState: { isNewTabModeEnabled: () => boolean, isExternalLinkModeEnabled: () => boolean, isFocusExistingTabEnabled?: () => boolean },
  *   tabWatcher: { ignoreTab: (tabId: number) => void },
  *   externalLinkWatcher: { allowNextNavigation: (url: string, cookieStoreId?: string) => void },
  *   closedSessionCleaner: { expectReplacedTab: (details: { windowId?: number, url: string, cookieStoreId?: string }) => void },
+ *   existingTabMatcher?: { findMatchingTab: (details: { excludeTabId: number, targetUrl: string, sourceWindowId?: number }) => Promise<object | null>, focusMatchedTab: (details: { matchedTab: object, isDirectMatch: boolean, incomingUrl: string }) => Promise<void> },
  *   debugLog?: (event: string, data?: Record<string, unknown>) => void,
  * }} deps
  */
@@ -24,6 +25,7 @@ export function createPickerLauncher({
   tabWatcher,
   externalLinkWatcher,
   closedSessionCleaner,
+  existingTabMatcher,
   debugLog = () => {},
 }) {
   const scheduledTimers = new Set();
@@ -199,6 +201,53 @@ export function createPickerLauncher({
     }
   }
 
+  async function executeFocusExistingTab({
+    tabId,
+    url,
+    tabWindowId,
+    cookieStoreId,
+    match,
+  }) {
+    try {
+      await existingTabMatcher.focusMatchedTab({
+        matchedTab: match.tab,
+        isDirectMatch: match.isDirectMatch,
+        incomingUrl: url,
+      });
+      closedSessionCleaner.expectReplacedTab({
+        windowId: tabWindowId,
+        url,
+        cookieStoreId,
+      });
+      try {
+        await browserApi.tabs.remove(tabId);
+      } catch {
+        // Placeholder tab already closed
+      }
+      debugLog("picker:focused-existing-tab", {
+        placeholderTabId: tabId,
+        matchedTabId: match.tab.id,
+        isDirectMatch: match.isDirectMatch,
+        url,
+      });
+    } catch (error) {
+      debugLog("picker:focus-existing-error", {
+        tabId,
+        matchedTabId: match.tab?.id,
+        error: error?.message,
+      });
+      await restoreCancelledNavigation(tabId, url, cookieStoreId);
+    }
+  }
+
+  function scheduleLaunch(fn) {
+    const timerId = setTimeout(() => {
+      scheduledTimers.delete(timerId);
+      void fn();
+    }, 0);
+    scheduledTimers.add(timerId);
+  }
+
   /**
    * Hand off an intercepted external link tab to the container picker.
    * @param {{ tabId: number, url: string }} details
@@ -262,6 +311,27 @@ export function createPickerLauncher({
       return false;
     }
 
+    if (settingsState.isFocusExistingTabEnabled?.() && existingTabMatcher) {
+      const match = await existingTabMatcher.findMatchingTab({
+        excludeTabId: tabId,
+        targetUrl: url,
+        sourceWindowId: tab.windowId,
+      });
+      if (match) {
+        tabWatcher.ignoreTab(tabId);
+        scheduleLaunch(() =>
+          executeFocusExistingTab({
+            tabId,
+            url,
+            tabWindowId: tab.windowId,
+            cookieStoreId: tab.cookieStoreId,
+            match,
+          })
+        );
+        return true;
+      }
+    }
+
     const pickerUrl = buildPickerTabUrl(browserApi.runtime, url);
     tabWatcher.ignoreTab(tabId);
     const isDefaultContainer =
@@ -285,11 +355,7 @@ export function createPickerLauncher({
       cookieStoreId: tab.cookieStoreId,
     };
 
-    const timerId = setTimeout(() => {
-      scheduledTimers.delete(timerId);
-      void executeExternalLinkLaunch(launchArgs);
-    }, 0);
-    scheduledTimers.add(timerId);
+    scheduleLaunch(() => executeExternalLinkLaunch(launchArgs));
 
     return true;
   }
