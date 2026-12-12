@@ -6,23 +6,27 @@ import {
   CONTAINER_GROUP_ORDER_OLDEST_TAB,
   DEFAULT_SETTINGS,
   loadSettings,
+  NEW_TAB_MODE_DEFAULT,
+  NEW_TAB_MODE_INHERIT_CURRENT,
+  NEW_TAB_MODE_PICKER,
   normalizeSettings,
   STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH,
   STORAGE_KEY_CONTAINER_GROUP_ORDER,
   STORAGE_KEY_CONTAINER_SHORTCUTS,
   STORAGE_KEY_EXTENSION_ENABLED,
   STORAGE_KEY_GROUP_BY_CONTAINER,
+  STORAGE_KEY_NEW_TAB_MODE,
   STORAGE_KEY_OPEN_ON_EXTERNAL_LINK,
   STORAGE_KEY_OPEN_ON_NEW_TAB,
   saveSettings,
 } from "../src/lib/settings.js";
 
-test("normalizeSettings fills defaults for missing, null, partial, or invalid-type values", () => {
+test("normalizeSettings fills defaults for missing, null, partial, or invalid-type values and migrates legacy openOnNewTab", () => {
   assert.deepEqual(normalizeSettings(undefined), DEFAULT_SETTINGS);
   assert.deepEqual(normalizeSettings(null), DEFAULT_SETTINGS);
   assert.deepEqual(normalizeSettings("invalid"), DEFAULT_SETTINGS);
   assert.deepEqual(DEFAULT_SETTINGS, {
-    openOnNewTab: false,
+    newTabMode: NEW_TAB_MODE_DEFAULT,
     openOnExternalLink: false,
     focusExistingTabOnExternalLink: false,
     autoOpenSingleMatch: false,
@@ -34,6 +38,7 @@ test("normalizeSettings fills defaults for missing, null, partial, or invalid-ty
 
   assert.deepEqual(
     normalizeSettings({
+      [STORAGE_KEY_NEW_TAB_MODE]: "bogus-mode",
       [STORAGE_KEY_OPEN_ON_NEW_TAB]: "yes",
       [STORAGE_KEY_OPEN_ON_EXTERNAL_LINK]: "yes",
       [STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH]: 1,
@@ -44,9 +49,30 @@ test("normalizeSettings fills defaults for missing, null, partial, or invalid-ty
     DEFAULT_SETTINGS
   );
 
+  // Legacy openOnNewTab: true migrates to "picker" when newTabMode is missing
+  assert.equal(
+    normalizeSettings({ [STORAGE_KEY_OPEN_ON_NEW_TAB]: true }).newTabMode,
+    NEW_TAB_MODE_PICKER
+  );
+  // Explicit newTabMode takes precedence over legacy openOnNewTab
+  assert.equal(
+    normalizeSettings({
+      [STORAGE_KEY_NEW_TAB_MODE]: NEW_TAB_MODE_INHERIT_CURRENT,
+      [STORAGE_KEY_OPEN_ON_NEW_TAB]: true,
+    }).newTabMode,
+    NEW_TAB_MODE_INHERIT_CURRENT
+  );
+  assert.equal(
+    normalizeSettings({
+      [STORAGE_KEY_NEW_TAB_MODE]: NEW_TAB_MODE_DEFAULT,
+      [STORAGE_KEY_OPEN_ON_NEW_TAB]: true,
+    }).newTabMode,
+    NEW_TAB_MODE_DEFAULT
+  );
+
   assert.deepEqual(
     normalizeSettings({
-      [STORAGE_KEY_OPEN_ON_NEW_TAB]: true,
+      [STORAGE_KEY_NEW_TAB_MODE]: NEW_TAB_MODE_INHERIT_CURRENT,
       [STORAGE_KEY_OPEN_ON_EXTERNAL_LINK]: true,
       [STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH]: true,
       [STORAGE_KEY_GROUP_BY_CONTAINER]: true,
@@ -58,7 +84,7 @@ test("normalizeSettings fills defaults for missing, null, partial, or invalid-ty
       },
     }),
     {
-      openOnNewTab: true,
+      newTabMode: NEW_TAB_MODE_INHERIT_CURRENT,
       openOnExternalLink: true,
       focusExistingTabOnExternalLink: false,
       autoOpenSingleMatch: true,
@@ -70,7 +96,7 @@ test("normalizeSettings fills defaults for missing, null, partial, or invalid-ty
   );
 });
 
-test("loadSettings reads storage keys safely and falls back to defaults on errors", async () => {
+test("loadSettings reads storage keys safely, migrates legacy openOnNewTab, and falls back to defaults on errors", async () => {
   assert.deepEqual(await loadSettings(undefined), DEFAULT_SETTINGS);
 
   let requestedKeys = null;
@@ -88,7 +114,7 @@ test("loadSettings reads storage keys safely and falls back to defaults on error
     },
   };
   assert.deepEqual(await loadSettings(storage), {
-    openOnNewTab: true,
+    newTabMode: NEW_TAB_MODE_PICKER,
     openOnExternalLink: true,
     focusExistingTabOnExternalLink: false,
     autoOpenSingleMatch: true,
@@ -98,7 +124,7 @@ test("loadSettings reads storage keys safely and falls back to defaults on error
     containerShortcuts: { "firefox-container-1": "x" },
   });
   assert.deepEqual(requestedKeys, [
-    STORAGE_KEY_OPEN_ON_NEW_TAB,
+    STORAGE_KEY_NEW_TAB_MODE,
     STORAGE_KEY_OPEN_ON_EXTERNAL_LINK,
     "focusExistingTabOnExternalLink",
     STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH,
@@ -106,6 +132,7 @@ test("loadSettings reads storage keys safely and falls back to defaults on error
     STORAGE_KEY_GROUP_BY_CONTAINER,
     STORAGE_KEY_CONTAINER_GROUP_ORDER,
     STORAGE_KEY_CONTAINER_SHORTCUTS,
+    STORAGE_KEY_OPEN_ON_NEW_TAB,
   ]);
 
   const emptyStorage = {
@@ -123,7 +150,7 @@ test("loadSettings reads storage keys safely and falls back to defaults on error
   assert.deepEqual(await loadSettings(failingStorage), DEFAULT_SETTINGS);
 });
 
-test("saveSettings persists valid boolean keys and ignores invalid or unknown entries", async () => {
+test("saveSettings persists valid keys, supports legacy openOnNewTab writes, and ignores invalid entries", async () => {
   assert.equal(await saveSettings(undefined, { autoOpenSingleMatch: true }), false);
   assert.equal(await saveSettings({ set() {} }, null), false);
 
@@ -137,6 +164,7 @@ test("saveSettings persists valid boolean keys and ignores invalid or unknown en
   assert.equal(
     await saveSettings(mockStorage, {
       unknownKey: true,
+      [STORAGE_KEY_NEW_TAB_MODE]: "invalid-mode",
       [STORAGE_KEY_OPEN_ON_NEW_TAB]: "true",
       [STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH]: 1,
       [STORAGE_KEY_CONTAINER_GROUP_ORDER]: "invalid-order",
@@ -148,19 +176,28 @@ test("saveSettings persists valid boolean keys and ignores invalid or unknown en
   assert.equal(
     await saveSettings(mockStorage, {
       unknownKey: "ignored",
-      [STORAGE_KEY_OPEN_ON_NEW_TAB]: true,
+      [STORAGE_KEY_NEW_TAB_MODE]: NEW_TAB_MODE_INHERIT_CURRENT,
       [STORAGE_KEY_OPEN_ON_EXTERNAL_LINK]: true,
       [STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH]: true,
       [STORAGE_KEY_CONTAINER_GROUP_ORDER]: CONTAINER_GROUP_ORDER_OLDEST_TAB,
     }),
     true
   );
+  assert.equal(
+    await saveSettings(mockStorage, {
+      [STORAGE_KEY_OPEN_ON_NEW_TAB]: true,
+    }),
+    true
+  );
   assert.deepEqual(writes, [
     {
-      openOnNewTab: true,
+      newTabMode: NEW_TAB_MODE_INHERIT_CURRENT,
       openOnExternalLink: true,
       autoOpenSingleMatch: true,
       containerGroupOrder: CONTAINER_GROUP_ORDER_OLDEST_TAB,
+    },
+    {
+      newTabMode: NEW_TAB_MODE_PICKER,
     },
   ]);
 
@@ -175,7 +212,7 @@ test("saveSettings persists valid boolean keys and ignores invalid or unknown en
   );
 });
 
-test("saveSettings and applySettingsChanges normalize and compare containerShortcuts by value", async () => {
+test("saveSettings and applySettingsChanges normalize and compare containerShortcuts and legacy openOnNewTab changes", async () => {
   const writes = [];
   const mockStorage = {
     async set(obj) {
@@ -204,4 +241,12 @@ test("saveSettings and applySettingsChanges normalize and compare containerShort
   );
   assert.equal(changed.changedFromCurrent, true);
   assert.deepEqual(changed.next.containerShortcuts, { c1: "y" });
+
+  const legacyApplied = applySettingsChanges(
+    { ...DEFAULT_SETTINGS },
+    { [STORAGE_KEY_OPEN_ON_NEW_TAB]: { newValue: true } }
+  );
+  assert.equal(legacyApplied.changedKeys.has(STORAGE_KEY_NEW_TAB_MODE), true);
+  assert.equal(legacyApplied.changedFromCurrent, true);
+  assert.equal(legacyApplied.next.newTabMode, NEW_TAB_MODE_PICKER);
 });

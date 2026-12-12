@@ -40,12 +40,14 @@ body {
   background-color: var(--surface-row-hover);
 }
 
-.setting-row--shortcut {
+.setting-row--shortcut,
+.setting-row--select {
   cursor: default;
   flex-wrap: wrap;
 }
 
-.setting-row--shortcut:hover {
+.setting-row--shortcut:hover,
+.setting-row--select:hover {
   background-color: var(--surface-row);
 }
 

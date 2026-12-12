@@ -47,23 +47,23 @@
         </div>
       </div>
 
-      <label class="setting-row" for="setting-open-on-new-tab">
-        <span class="setting-copy">
-          <span class="setting-title">Open picker on new tabs (Cmd+T / Ctrl+T)</span>
-          <span id="setting-open-on-new-tab-desc" class="setting-description">
-            Open the container picker directly inside new tabs.
+      <div id="setting-new-tab-mode-row" class="setting-row setting-row--select">
+        <label class="setting-copy" for="setting-new-tab-mode">
+          <span class="setting-title">New tab behavior (Cmd+T / Ctrl+T)</span>
+          <span id="setting-new-tab-mode-desc" class="setting-description">
+            Choose what happens when you open a new tab: keep Firefox's default, open the container picker, or inherit the current tab's container.
           </span>
-        </span>
-        <span class="toggle-control">
-          <input
-            id="setting-open-on-new-tab"
-            class="toggle-input"
-            type="checkbox"
-            aria-describedby="setting-open-on-new-tab-desc"
-          >
-          <span class="toggle-track" aria-hidden="true"></span>
-        </span>
-      </label>
+        </label>
+        <select
+          id="setting-new-tab-mode"
+          class="select-control"
+          aria-describedby="setting-new-tab-mode-desc"
+        >
+          <option value="default">Firefox default (off)</option>
+          <option value="picker">Open container picker</option>
+          <option value="inherit-current">Use current tab's container</option>
+        </select>
+      </div>
 
       <label class="setting-row" for="setting-open-on-external-link">
         <span class="setting-copy">

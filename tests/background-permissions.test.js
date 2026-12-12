@@ -14,8 +14,9 @@ test("7. Optional permissions lifecycle handles startup without tabs without dea
   const startupCtrl = createBackgroundController(startupMock.browser);
   await startupCtrl.ensureInitialized();
 
+  assert.equal(startupCtrl.getNewTabMode(), "default");
   assert.equal(startupCtrl.isNewTabModeEnabled(), false);
-  assert.equal(startupMock.localStore.openOnNewTab, false);
+  assert.equal(startupMock.localStore.newTabMode, "default");
   assert.equal(startupMock.commandsUpdateLog.length, 0);
   assert.equal(startupMock.getCommandShortcut(), "Ctrl+Shift+Y");
 
@@ -33,7 +34,7 @@ test("7. Optional permissions lifecycle handles startup without tabs without dea
   startupCtrl.destroy();
 
   const revokeMock = createMockBrowser({
-    localStorage: { openOnNewTab: true },
+    localStorage: { newTabMode: "picker" },
     shortcut: "Ctrl+Shift+Y",
     permissions: ["tabs", "sessions"],
   });
@@ -41,12 +42,26 @@ test("7. Optional permissions lifecycle handles startup without tabs without dea
   await revokeCtrl.ensureInitialized();
 
   await revokeMock.revokePermissions(["tabs"]);
+  assert.equal(revokeCtrl.getNewTabMode(), "default");
   assert.equal(revokeCtrl.isNewTabModeEnabled(), false);
-  assert.equal(revokeMock.localStore.openOnNewTab, false);
+  assert.equal(revokeMock.localStore.newTabMode, "default");
   assert.equal(revokeMock.commandsUpdateLog.length, 0);
   assert.equal(revokeMock.getCommandShortcut(), "Ctrl+Shift+Y");
 
   revokeCtrl.destroy();
+
+  const inheritRevokeMock = createMockBrowser({
+    localStorage: { newTabMode: "inherit-current" },
+    permissions: ["tabs"],
+  });
+  const inheritRevokeCtrl = createBackgroundController(inheritRevokeMock.browser);
+  await inheritRevokeCtrl.ensureInitialized();
+  assert.equal(inheritRevokeCtrl.getNewTabMode(), "inherit-current");
+
+  await inheritRevokeMock.revokePermissions(["tabs"]);
+  assert.equal(inheritRevokeCtrl.getNewTabMode(), "default");
+  assert.equal(inheritRevokeMock.localStore.newTabMode, "default");
+  inheritRevokeCtrl.destroy();
 });
 
 test("8. Initialization sweeps pre-existing closed picker tabs and windows without touching user sessions or deadlocking", async () => {
@@ -125,6 +140,7 @@ test("20. destroy unregisters all browser event listeners cleanly", async () => 
   await controller.ensureInitialized();
 
   assert.equal(mock.browser.tabs.onCreated.listenerCount(), 1);
+  assert.equal(mock.browser.tabs.onActivated.listenerCount(), 1);
   assert.equal(mock.browser.tabs.onUpdated.listenerCount(), 1);
   assert.equal(mock.browser.tabs.onRemoved.listenerCount(), 1);
   assert.equal(mock.browser.tabs.onAttached.listenerCount(), 1);
@@ -143,6 +159,7 @@ test("20. destroy unregisters all browser event listeners cleanly", async () => 
   controller.destroy();
 
   assert.equal(mock.browser.tabs.onCreated.listenerCount(), 0);
+  assert.equal(mock.browser.tabs.onActivated.listenerCount(), 0);
   assert.equal(mock.browser.tabs.onUpdated.listenerCount(), 0);
   assert.equal(mock.browser.tabs.onRemoved.listenerCount(), 0);
   assert.equal(mock.browser.tabs.onAttached.listenerCount(), 0);

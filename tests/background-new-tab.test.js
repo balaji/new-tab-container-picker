@@ -3,18 +3,20 @@ import test from "node:test";
 import { createBackgroundController } from "../src/background.js";
 import { createMockBrowser } from "./helpers/mock-browser.js";
 
-test("1. Default openOnNewTab=false leaves about:newtab untouched; openOnNewTab=true replaces about:newtab with in-tab picker at same index", async () => {
+test("1. Default newTabMode=default leaves about:newtab untouched; newTabMode=picker replaces about:newtab with in-tab picker at same index", async () => {
   const mock = createMockBrowser();
   const controller = createBackgroundController(mock.browser, {
     pendingTimeoutMs: 25,
   });
   await controller.ensureInitialized();
 
+  assert.equal(controller.getNewTabMode(), "default");
   assert.equal(controller.isNewTabModeEnabled(), false);
   await mock.simulateNewTab({ url: "about:newtab" });
   assert.equal(mock.createdTabsLog.length, 0);
 
-  await mock.browser.storage.local.set({ openOnNewTab: true });
+  await mock.browser.storage.local.set({ newTabMode: "picker" });
+  assert.equal(controller.getNewTabMode(), "picker");
   assert.equal(controller.isNewTabModeEnabled(), true);
 
   const placeholder = await mock.simulateNewTab({ url: "about:newtab", index: 1 });
@@ -200,15 +202,16 @@ test("5. Containers disabled/empty, single-tab windows, incognito, pinned, and c
   controller.destroy();
 });
 
-test("6. Turning openOnNewTab off stops new-tab interception immediately", async () => {
+test("6. Turning newTabMode back to default stops new-tab interception immediately", async () => {
   const mock = createMockBrowser({
-    localStorage: { openOnNewTab: true },
+    localStorage: { newTabMode: "picker" },
   });
   const controller = createBackgroundController(mock.browser);
   await controller.ensureInitialized();
 
   assert.equal(controller.isNewTabModeEnabled(), true);
-  await mock.browser.storage.local.set({ openOnNewTab: false });
+  await mock.browser.storage.local.set({ newTabMode: "default" });
+  assert.equal(controller.getNewTabMode(), "default");
   assert.equal(controller.isNewTabModeEnabled(), false);
 
   await mock.simulateNewTab({ url: "about:newtab" });
@@ -240,7 +243,7 @@ test("6b. Global on/off switch suspends interception, keeps preferences, and sho
   await mock.browser.storage.local.set({ extensionEnabled: true });
   assert.equal(controller.isExtensionEnabled(), true);
   assert.equal(controller.isNewTabModeEnabled(), true);
-  assert.equal(controller.getSettings().openOnNewTab, true);
+  assert.equal(controller.getSettings().newTabMode, "picker");
   assert.equal(badgeLog.at(-1), "");
 
   await mock.simulateNewTab({ url: "about:newtab", index: 1 });

@@ -50,6 +50,7 @@ export function createMockBrowser(initial = {}) {
   let commandShortcut = initial.shortcut ?? "Ctrl+Shift+U";
 
   const tabsOnCreated = createEventEmitter();
+  const tabsOnActivated = createEventEmitter();
   const tabsOnUpdated = createEventEmitter();
   const tabsOnRemoved = createEventEmitter();
   const windowsOnRemoved = createEventEmitter();
@@ -117,13 +118,38 @@ export function createMockBrowser(initial = {}) {
     nextIds,
   });
 
+  function deactivateOtherWindowTabs(windowId, activeTabId) {
+    let previousTabId;
+    for (const t of tabsMap.values()) {
+      if (t.windowId === windowId && t.id !== activeTabId && t.active) {
+        previousTabId = t.id;
+        t.active = false;
+      }
+    }
+    return previousTabId;
+  }
+
   const browser = {
     tabs: {
       onCreated: tabsOnCreated,
+      onActivated: tabsOnActivated,
       onUpdated: tabsOnUpdated,
       onRemoved: tabsOnRemoved,
-      async query() {
-        return [...tabsMap.values()].map((t) => ({ ...t }));
+      async query(queryInfo = {}) {
+        return [...tabsMap.values()]
+          .filter((t) => {
+            if (queryInfo?.active !== undefined && t.active !== queryInfo.active) {
+              return false;
+            }
+            if (
+              queryInfo?.windowId !== undefined &&
+              t.windowId !== queryInfo.windowId
+            ) {
+              return false;
+            }
+            return true;
+          })
+          .map((t) => ({ ...t }));
       },
       async get(tabId) {
         const tab = tabsMap.get(tabId);
@@ -147,9 +173,19 @@ export function createMockBrowser(initial = {}) {
           pinned: false,
           openerTabId: props.openerTabId,
         };
+        const previousTabId = tab.active
+          ? deactivateOtherWindowTabs(windowId, id)
+          : undefined;
         tabsMap.set(id, tab);
         createdTabsLog.push({ props: { ...props }, tab: { ...tab } });
         await tabsOnCreated.emit({ ...tab });
+        if (tab.active) {
+          await tabsOnActivated.emit({
+            tabId: id,
+            previousTabId,
+            windowId,
+          });
+        }
         return { ...tab };
       },
       async update(tabId, props) {
@@ -363,12 +399,13 @@ export function createMockBrowser(initial = {}) {
     },
     async simulateNewTab(overrides = {}) {
       const id = nextIds.tab++;
+      const windowId = overrides.windowId ?? 10;
       const existingInWin = [...tabsMap.values()].filter(
-        (t) => t.windowId === (overrides.windowId ?? 10)
+        (t) => t.windowId === windowId
       );
       const tab = {
         id,
-        windowId: 10,
+        windowId,
         index: existingInWin.length,
         url: "about:newtab",
         cookieStoreId: "firefox-default",
@@ -377,8 +414,30 @@ export function createMockBrowser(initial = {}) {
         pinned: false,
         ...overrides,
       };
+      const previousTabId = tab.active
+        ? deactivateOtherWindowTabs(windowId, id)
+        : undefined;
       tabsMap.set(id, tab);
       await tabsOnCreated.emit({ ...tab });
+      if (tab.active) {
+        await tabsOnActivated.emit({
+          tabId: id,
+          previousTabId,
+          windowId,
+        });
+      }
+      return { ...tab };
+    },
+    async simulateTabActivated(tabId) {
+      const tab = tabsMap.get(tabId);
+      if (!tab) throw new Error(`No tab ${tabId}`);
+      const previousTabId = deactivateOtherWindowTabs(tab.windowId, tab.id);
+      tab.active = true;
+      await tabsOnActivated.emit({
+        tabId: tab.id,
+        previousTabId,
+        windowId: tab.windowId,
+      });
       return { ...tab };
     },
     async simulateTabUpdate(tabId, changeInfo) {

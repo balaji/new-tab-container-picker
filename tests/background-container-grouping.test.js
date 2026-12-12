@@ -111,9 +111,9 @@ test("17. groupTabsByContainer organizes open windows on enable, handles pause v
   controller.destroy();
 });
 
-test("18. groupTabsByContainer coexists cleanly with openOnNewTab and routes picked container tabs into groups", async () => {
+test("18. groupTabsByContainer coexists cleanly with newTabMode='picker' and routes picked container tabs into groups", async () => {
   const mock = createMockBrowser({
-    localStorage: { openOnNewTab: true, groupTabsByContainer: true },
+    localStorage: { newTabMode: "picker", groupTabsByContainer: true },
     tabs: [
       {
         id: 1,

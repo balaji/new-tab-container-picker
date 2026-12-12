@@ -4,6 +4,7 @@ import {
   EXTERNAL_LINK_OPTIONAL_PERMISSIONS,
   EXTERNAL_LINK_REQUIRED_PERMISSIONS,
   EXTERNAL_LINK_REVOCABLE_PERMISSIONS,
+  NEWTAB_INHERIT_OPTIONAL_PERMISSIONS,
   NEWTAB_OPTIONAL_PERMISSIONS,
 } from "../lib/permissions.js";
 import { loadSettings } from "../lib/settings.js";
@@ -22,6 +23,7 @@ export {
   EXTERNAL_LINK_OPTIONAL_PERMISSIONS,
   EXTERNAL_LINK_REQUIRED_PERMISSIONS,
   EXTERNAL_LINK_REVOCABLE_PERMISSIONS,
+  NEWTAB_INHERIT_OPTIONAL_PERMISSIONS,
   NEWTAB_OPTIONAL_PERMISSIONS,
 };
 
@@ -43,7 +45,7 @@ export async function createOptionsController(deps = {}) {
   const resolvedIsMac = deps.isMac ?? isMacPlatform();
   const statusDurationMs = deps.statusDurationMs ?? DEFAULT_STATUS_DURATION_MS;
 
-  const openOnNewTabInput = doc.getElementById("setting-open-on-new-tab");
+  const newTabModeSelect = doc.getElementById("setting-new-tab-mode");
   const openOnExternalLinkInput = doc.getElementById("setting-open-on-external-link");
   const focusExistingTabInput = doc.getElementById("setting-focus-existing-tab");
   const focusExistingTabRow = doc.getElementById("setting-focus-existing-tab-row");
@@ -82,7 +84,7 @@ export async function createOptionsController(deps = {}) {
   const settingsForm = createSettingsForm({
     browserApi,
     elements: {
-      openOnNewTabInput,
+      newTabModeSelect,
       openOnExternalLinkInput,
       focusExistingTabInput,
       focusExistingTabRow,

@@ -4,8 +4,9 @@ import {
   hasPermissions,
 } from "../lib/permissions.js";
 import {
+  NEW_TAB_MODE_DEFAULT,
+  STORAGE_KEY_NEW_TAB_MODE,
   STORAGE_KEY_OPEN_ON_EXTERNAL_LINK,
-  STORAGE_KEY_OPEN_ON_NEW_TAB,
   saveSettings,
 } from "../lib/settings.js";
 
@@ -42,23 +43,23 @@ export function createPermissionsController({
   let webRequestListenerAttached = false;
   let webRequestRedirectListenerAttached = false;
 
-  async function revokeFeatureSetting(storageKey) {
+  async function revokeFeatureSetting(storageKey, value = false) {
     try {
       await saveSettings(browserApi.storage?.local, {
-        [storageKey]: false,
+        [storageKey]: value,
       });
     } catch {
       // Continue updating runtime state even if storage write fails
     }
 
-    settingsState.handleStorageChanged({ [storageKey]: { newValue: false } }, "local");
+    settingsState.handleStorageChanged({ [storageKey]: { newValue: value } }, "local");
   }
 
   async function handleTabsPermissionRevoked() {
     if (!settingsState.isNewTabModeEnabled()) {
       return;
     }
-    await revokeFeatureSetting(STORAGE_KEY_OPEN_ON_NEW_TAB);
+    await revokeFeatureSetting(STORAGE_KEY_NEW_TAB_MODE, NEW_TAB_MODE_DEFAULT);
   }
 
   async function handleExternalLinkPermissionRevoked() {

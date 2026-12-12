@@ -2,12 +2,15 @@ import {
   applySettingsChanges,
   DEFAULT_SETTINGS,
   loadSettings,
+  NEW_TAB_MODE_DEFAULT,
+  NEW_TAB_MODE_INHERIT_CURRENT,
+  NEW_TAB_MODE_PICKER,
   STORAGE_KEY_CONTAINER_GROUP_ORDER,
   STORAGE_KEY_EXTENSION_ENABLED,
   STORAGE_KEY_FOCUS_EXISTING_TAB,
   STORAGE_KEY_GROUP_BY_CONTAINER,
+  STORAGE_KEY_NEW_TAB_MODE,
   STORAGE_KEY_OPEN_ON_EXTERNAL_LINK,
-  STORAGE_KEY_OPEN_ON_NEW_TAB,
 } from "../lib/settings.js";
 
 /**
@@ -39,15 +42,22 @@ export function createSettingsState(browserApi) {
     );
   }
 
+  function getNewTabMode() {
+    if (!current[STORAGE_KEY_EXTENSION_ENABLED]) {
+      return NEW_TAB_MODE_DEFAULT;
+    }
+    return String(current[STORAGE_KEY_NEW_TAB_MODE]);
+  }
+
   return {
     init,
     isExtensionEnabled: () => Boolean(current[STORAGE_KEY_EXTENSION_ENABLED]),
     // The global on/off switch suspends all automatic interception and grouping
     // while keeping the individual preferences intact for when it is turned back on.
-    isNewTabModeEnabled: () =>
-      Boolean(
-        current[STORAGE_KEY_EXTENSION_ENABLED] && current[STORAGE_KEY_OPEN_ON_NEW_TAB]
-      ),
+    getNewTabMode,
+    isNewTabModeEnabled: () => getNewTabMode() !== NEW_TAB_MODE_DEFAULT,
+    isNewTabPickerModeEnabled: () => getNewTabMode() === NEW_TAB_MODE_PICKER,
+    isNewTabInheritModeEnabled: () => getNewTabMode() === NEW_TAB_MODE_INHERIT_CURRENT,
     isExternalLinkModeEnabled: () =>
       Boolean(
         current[STORAGE_KEY_EXTENSION_ENABLED] &&

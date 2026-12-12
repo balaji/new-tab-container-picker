@@ -8,11 +8,18 @@ import { buildPickerTabUrl } from "./browser-actions.js";
 
 /**
  * Launch in-tab container pickers for new tabs and intercepted external links,
- * restoring cancelled external navigations if picker launch fails.
+ * auto-inherit containers on new tabs, and restore cancelled external navigations if picker launch fails.
  * @param {{
  *   browserApi: object,
- *   settingsState: { isNewTabModeEnabled: () => boolean, isExternalLinkModeEnabled: () => boolean, isFocusExistingTabEnabled?: () => boolean },
+ *   settingsState: {
+ *     isNewTabModeEnabled: () => boolean,
+ *     isNewTabPickerModeEnabled: () => boolean,
+ *     isNewTabInheritModeEnabled: () => boolean,
+ *     isExternalLinkModeEnabled: () => boolean,
+ *     isFocusExistingTabEnabled?: () => boolean,
+ *   },
  *   tabWatcher: { ignoreTab: (tabId: number) => void },
+ *   activeTabTracker?: { resolveSourceCookieStoreId: (tab: object, parentWindow: object) => Promise<string | null> },
  *   externalLinkWatcher: { allowNextNavigation: (url: string, cookieStoreId?: string) => void },
  *   closedSessionCleaner: { expectReplacedTab: (details: { windowId?: number, url: string, cookieStoreId?: string }) => void },
  *   existingTabMatcher?: { findMatchingTab: (details: { excludeTabId: number, targetUrl: string, sourceWindowId?: number }) => Promise<object | null>, focusMatchedTab: (details: { matchedTab: object, isDirectMatch: boolean, incomingUrl: string }) => Promise<void> },
@@ -23,6 +30,7 @@ export function createPickerLauncher({
   browserApi,
   settingsState,
   tabWatcher,
+  activeTabTracker,
   externalLinkWatcher,
   closedSessionCleaner,
   existingTabMatcher,
@@ -58,7 +66,7 @@ export function createPickerLauncher({
       return { ok: false, reason: "window-ineligible", parentWindow };
     }
 
-    const { enabled: containersEnabled } = await getAvailableContainers(
+    const { enabled: containersEnabled, containers } = await getAvailableContainers(
       browserApi.contextualIdentities
     );
     if (!isModeEnabled() || !containersEnabled) {
@@ -68,7 +76,25 @@ export function createPickerLauncher({
       };
     }
 
-    return { ok: true, parentWindow };
+    return { ok: true, parentWindow, containers };
+  }
+
+  async function verifyFreshNewTab(tab) {
+    let targetIndex = tab.index;
+    if (typeof browserApi.tabs?.get === "function") {
+      try {
+        const freshTab = await browserApi.tabs.get(tab.id);
+        if (!freshTab || classifyTabUrl(getEffectiveTabUrl(freshTab)) !== "newtab") {
+          return { ok: false, targetIndex };
+        }
+        if (typeof freshTab.index === "number") {
+          targetIndex = freshTab.index;
+        }
+      } catch {
+        return { ok: false, targetIndex };
+      }
+    }
+    return { ok: true, targetIndex };
   }
 
   /**
@@ -80,25 +106,15 @@ export function createPickerLauncher({
       windowId: tab.windowId,
       populate: true,
       requireMultipleTabs: true,
-      isModeEnabled: () => settingsState.isNewTabModeEnabled(),
+      isModeEnabled: () => settingsState.isNewTabPickerModeEnabled(),
     });
     if (!check.ok) {
       return;
     }
 
-    let targetIndex = tab.index;
-    if (typeof browserApi.tabs?.get === "function") {
-      try {
-        const freshTab = await browserApi.tabs.get(tab.id);
-        if (!freshTab || classifyTabUrl(getEffectiveTabUrl(freshTab)) !== "newtab") {
-          return;
-        }
-        if (typeof freshTab.index === "number") {
-          targetIndex = freshTab.index;
-        }
-      } catch {
-        return;
-      }
+    const fresh = await verifyFreshNewTab(tab);
+    if (!fresh.ok) {
+      return;
     }
 
     const url = buildPickerTabUrl(browserApi.runtime);
@@ -106,7 +122,7 @@ export function createPickerLauncher({
     try {
       pickerTab = await browserApi.tabs.create({
         windowId: tab.windowId,
-        index: targetIndex,
+        index: fresh.targetIndex,
         url,
         active: true,
       });
@@ -122,6 +138,74 @@ export function createPickerLauncher({
       await browserApi.tabs.remove(tab.id);
     } catch {
       // Placeholder tab already closed
+    }
+  }
+
+  /**
+   * Replace an eligible new tab with a native new tab in the previously active tab's container.
+   * Leaves Default new tabs untouched.
+   * @param {object} tab
+   */
+  async function openInheritedContainerTab(tab) {
+    const check = await validateWindowAndContainers({
+      windowId: tab.windowId,
+      populate: true,
+      requireMultipleTabs: true,
+      isModeEnabled: () => settingsState.isNewTabInheritModeEnabled(),
+    });
+    if (!check.ok) {
+      return;
+    }
+
+    const sourceCookieStoreId = await activeTabTracker?.resolveSourceCookieStoreId(
+      tab,
+      check.parentWindow
+    );
+    if (!sourceCookieStoreId || sourceCookieStoreId === DEFAULT_COOKIE_STORE_ID) {
+      return;
+    }
+
+    const hasContainer = check.containers.some(
+      (c) => !c.isDefault && c.cookieStoreId === sourceCookieStoreId
+    );
+    if (!hasContainer) {
+      return;
+    }
+
+    const fresh = await verifyFreshNewTab(tab);
+    if (!fresh.ok || !settingsState.isNewTabInheritModeEnabled()) {
+      return;
+    }
+
+    let inheritedTab;
+    try {
+      inheritedTab = await browserApi.tabs.create({
+        windowId: tab.windowId,
+        index: fresh.targetIndex,
+        cookieStoreId: sourceCookieStoreId,
+        active: true,
+      });
+    } catch {
+      return;
+    }
+
+    if (typeof inheritedTab?.id === "number") {
+      tabWatcher.ignoreTab(inheritedTab.id);
+    }
+
+    try {
+      await browserApi.tabs.remove(tab.id);
+    } catch {
+      // Placeholder tab already closed
+    }
+  }
+
+  async function handleNewTab(tab) {
+    if (settingsState.isNewTabPickerModeEnabled()) {
+      return openInTabPicker(tab);
+    }
+    if (settingsState.isNewTabInheritModeEnabled()) {
+      return openInheritedContainerTab(tab);
     }
   }
 
@@ -368,7 +452,9 @@ export function createPickerLauncher({
   }
 
   return {
+    handleNewTab,
     openInTabPicker,
+    openInheritedContainerTab,
     openExternalLinkPicker,
     destroy,
   };

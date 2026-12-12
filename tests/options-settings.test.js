@@ -14,13 +14,13 @@ test("options page loads shortcut and toggle defaults, stored values, and permis
     isMac: true,
   });
 
-  assert.equal(domA.openOnNewTabInput.checked, false);
+  assert.equal(domA.newTabModeSelect.value, "default");
   assert.equal(domA.openOnExternalLinkInput.checked, false);
   assert.equal(domA.autoOpenInput.checked, false);
   assert.equal(domA.shortcutInput.disabled, false);
   assert.equal(domA.shortcutInput.value, "Command+Shift+U");
   assert.deepEqual(ctrlA.getState(), {
-    openOnNewTab: false,
+    newTabMode: "default",
     openOnExternalLink: false,
     focusExistingTabOnExternalLink: false,
     autoOpenSingleMatch: false,
@@ -32,7 +32,7 @@ test("options page loads shortcut and toggle defaults, stored values, and permis
   });
   ctrlA.destroy();
 
-  // Stored toggles with permissions keep shortcut controls enabled alongside toggles
+  // Stored legacy openOnNewTab=true migrates to newTabMode="picker" and keeps shortcut enabled
   const domB = createOptionsFakeDom();
   const mockB = createMockOptionsBrowser(
     {
@@ -49,7 +49,7 @@ test("options page loads shortcut and toggle defaults, stored values, and permis
     isMac: false,
   });
 
-  assert.equal(domB.openOnNewTabInput.checked, true);
+  assert.equal(domB.newTabModeSelect.value, "picker");
   assert.equal(domB.openOnExternalLinkInput.checked, true);
   assert.equal(domB.autoOpenInput.checked, true);
   assert.equal(domB.shortcutInput.disabled, false);
@@ -58,10 +58,10 @@ test("options page loads shortcut and toggle defaults, stored values, and permis
   assert.equal(domB.shortcutInput.value, "Ctrl+Shift+Y");
   ctrlB.destroy();
 
-  // Stored openOnNewTab=true and openOnExternalLink=true without optional permissions fall back to false
+  // Stored newTabMode="picker" and openOnExternalLink=true without optional permissions fall back to defaults
   const domC = createOptionsFakeDom();
   const mockC = createMockOptionsBrowser(
-    { openOnNewTab: true, openOnExternalLink: true },
+    { newTabMode: "picker", openOnExternalLink: true },
     { hasOptionalPerms: false }
   );
   const ctrlC = await createOptionsController({
@@ -70,11 +70,26 @@ test("options page loads shortcut and toggle defaults, stored values, and permis
     win: domC.win,
     isMac: false,
   });
-  assert.equal(domC.openOnNewTabInput.checked, false);
+  assert.equal(domC.newTabModeSelect.value, "default");
   assert.equal(domC.openOnExternalLinkInput.checked, false);
-  assert.equal(mockC.localStore.openOnNewTab, false);
+  assert.equal(mockC.localStore.newTabMode, "default");
   assert.equal(mockC.localStore.openOnExternalLink, false);
   ctrlC.destroy();
+
+  // Stored newTabMode="inherit-current" requires only "tabs" (not "sessions")
+  const domD = createOptionsFakeDom();
+  const mockD = createMockOptionsBrowser(
+    { newTabMode: "inherit-current" },
+    { grantedPermissions: ["tabs"] }
+  );
+  const ctrlD = await createOptionsController({
+    browserApi: mockD.browserApi,
+    doc: domD.doc,
+    win: domD.win,
+  });
+  assert.equal(domD.newTabModeSelect.value, "inherit-current");
+  assert.equal(ctrlD.getState().newTabMode, "inherit-current");
+  ctrlD.destroy();
 });
 
 test("openOnExternalLink toggle requests webRequest and origin permissions synchronously and handles denial", async () => {
@@ -121,7 +136,7 @@ test("openOnExternalLink toggle requests webRequest and origin permissions synch
   assert.equal(dom.openOnExternalLinkInput.checked, false);
   assert.equal(mock.localStore.openOnExternalLink, false);
   assert.equal(mock.permissionRequestCalls.length, 1);
-  // Revokes all external-link optional permissions when openOnNewTab is off
+  // Revokes all external-link optional permissions when newTabMode is "default"
   assert.deepEqual(mock.permissionRemoveCalls, [
     {
       permissions: ["tabs", "sessions", "webRequest", "webRequestBlocking"],
@@ -130,10 +145,10 @@ test("openOnExternalLink toggle requests webRequest and origin permissions synch
   ]);
   ctrl.destroy();
 
-  // When openOnNewTab is enabled, disabling openOnExternalLink revokes only webRequest + origins and keeps tabs/sessions
+  // When newTabMode is "picker", disabling openOnExternalLink revokes only webRequest + origins and keeps tabs/sessions
   const keepDom = createOptionsFakeDom();
   const keepMock = createMockOptionsBrowser({
-    openOnNewTab: true,
+    newTabMode: "picker",
     openOnExternalLink: true,
   });
   const keepCtrl = await createOptionsController({
@@ -152,9 +167,30 @@ test("openOnExternalLink toggle requests webRequest and origin permissions synch
     },
   ]);
   keepCtrl.destroy();
+
+  // When newTabMode is "inherit-current", disabling openOnExternalLink revokes sessions + webRequest + origins and keeps tabs
+  const inheritDom = createOptionsFakeDom();
+  const inheritMock = createMockOptionsBrowser({
+    newTabMode: "inherit-current",
+    openOnExternalLink: true,
+  });
+  const inheritCtrl = await createOptionsController({
+    browserApi: inheritMock.browserApi,
+    doc: inheritDom.doc,
+    win: inheritDom.win,
+  });
+
+  await inheritDom.openOnExternalLinkInput.toggle(false);
+  assert.deepEqual(inheritMock.permissionRemoveCalls, [
+    {
+      permissions: ["sessions", "webRequest", "webRequestBlocking"],
+      origins: ["http://*/*", "https://*/*"],
+    },
+  ]);
+  inheritCtrl.destroy();
 });
 
-test("openOnNewTab toggle requests optional permissions synchronously, handles denial, and coexists with shortcut", async () => {
+test("newTabMode dropdown requests least-privilege permissions synchronously, handles denial, and coexists with shortcut", async () => {
   const denyDom = createOptionsFakeDom();
   const denyMock = createMockOptionsBrowser({}, { grantPermission: false });
   const denyCtrl = await createOptionsController({
@@ -164,18 +200,24 @@ test("openOnNewTab toggle requests optional permissions synchronously, handles d
     isMac: true,
   });
 
-  await denyDom.openOnNewTabInput.toggle(true);
+  denyDom.newTabModeSelect.value = "picker";
+  await denyDom.newTabModeSelect.dispatch("change");
   assert.deepEqual(denyMock.permissionRequestCalls, [
     { permissions: ["tabs", "sessions"] },
   ]);
-  assert.equal(denyDom.openOnNewTabInput.checked, false);
-  assert.equal(denyCtrl.getState().openOnNewTab, false);
-  assert.equal(denyMock.localStore.openOnNewTab, undefined);
+  assert.equal(denyDom.newTabModeSelect.value, "default");
+  assert.equal(denyCtrl.getState().newTabMode, "default");
+  assert.equal(denyMock.localStore.newTabMode, undefined);
   assert.equal(
     denyDom.statusEl.textContent,
-    "Permission is required to open on new tabs"
+    "Permission is required to customize new tabs"
   );
   assert.match(denyDom.statusEl.className, /save-status--error/);
+
+  denyDom.newTabModeSelect.value = "inherit-current";
+  await denyDom.newTabModeSelect.dispatch("change");
+  assert.deepEqual(denyMock.permissionRequestCalls[1], { permissions: ["tabs"] });
+  assert.equal(denyDom.newTabModeSelect.value, "default");
   denyCtrl.destroy();
 
   const dom = createOptionsFakeDom();
@@ -187,26 +229,37 @@ test("openOnNewTab toggle requests optional permissions synchronously, handles d
     isMac: true,
   });
 
-  await dom.openOnNewTabInput.toggle(true);
+  dom.newTabModeSelect.value = "inherit-current";
+  await dom.newTabModeSelect.dispatch("change");
   assert.equal(mock.callOrder[0][0], "permissions.request");
-  assert.equal(dom.openOnNewTabInput.checked, true);
-  assert.equal(mock.localStore.openOnNewTab, true);
+  assert.deepEqual(mock.permissionRequestCalls[0], { permissions: ["tabs"] });
+  assert.equal(dom.newTabModeSelect.value, "inherit-current");
+  assert.equal(mock.localStore.newTabMode, "inherit-current");
+  assert.equal(dom.statusEl.textContent, "Saved");
+
+  dom.newTabModeSelect.value = "picker";
+  await dom.newTabModeSelect.dispatch("change");
+  assert.deepEqual(mock.permissionRequestCalls[1], {
+    permissions: ["tabs", "sessions"],
+  });
+  assert.equal(dom.newTabModeSelect.value, "picker");
+  assert.equal(mock.localStore.newTabMode, "picker");
   // Shortcut remains enabled and completely untouched
   assert.equal(mock.updateCalls.length, 0);
   assert.equal(dom.shortcutInput.disabled, false);
   assert.equal(dom.shortcutInput.value, "Command+Shift+Y");
-  assert.equal(dom.statusEl.textContent, "Saved");
 
-  await dom.openOnNewTabInput.toggle(false);
-  assert.equal(dom.openOnNewTabInput.checked, false);
-  assert.equal(mock.localStore.openOnNewTab, false);
-  assert.equal(mock.permissionRequestCalls.length, 1);
+  dom.newTabModeSelect.value = "default";
+  await dom.newTabModeSelect.dispatch("change");
+  assert.equal(dom.newTabModeSelect.value, "default");
+  assert.equal(mock.localStore.newTabMode, "default");
+  assert.equal(mock.permissionRequestCalls.length, 2);
   assert.equal(dom.statusEl.textContent, "Saved");
 
   controller.destroy();
 });
 
-test("toggling autoOpenSingleMatch persists and external storage.onChanged updates both toggles", async () => {
+test("toggling autoOpenSingleMatch persists and external storage.onChanged updates controls", async () => {
   const dom = createOptionsFakeDom();
   const mock = createMockOptionsBrowser();
   const controller = await createOptionsController({
@@ -226,12 +279,12 @@ test("toggling autoOpenSingleMatch persists and external storage.onChanged updat
 
   mock.emitExternalChange(
     {
-      openOnNewTab: { oldValue: false, newValue: true },
+      newTabMode: { oldValue: "default", newValue: "inherit-current" },
       autoOpenSingleMatch: { oldValue: true, newValue: false },
     },
     "local"
   );
-  assert.equal(dom.openOnNewTabInput.checked, true);
+  assert.equal(dom.newTabModeSelect.value, "inherit-current");
   assert.equal(dom.autoOpenInput.checked, false);
 
   mock.emitExternalChange(

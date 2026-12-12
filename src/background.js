@@ -1,3 +1,4 @@
+import { createActiveTabTracker } from "./background/active-tab-tracker.js";
 import { isOwnPickerUrl } from "./background/browser-actions.js";
 import { createClosedSessionCleaner } from "./background/closed-session-cleaner.js";
 import { createContainerGrouper } from "./background/container-grouper.js";
@@ -44,8 +45,13 @@ export function createBackgroundController(browserApi, options = {}) {
 
   const tabWatcher = createTabWatcher(browserApi, {
     isEnabled: () => settingsState.isNewTabModeEnabled(),
-    onNewTabDetected: (tab) => pickerLauncher.openInTabPicker(tab),
+    onNewTabDetected: (tab) => pickerLauncher.handleNewTab(tab),
     pendingTimeoutMs: options.pendingTimeoutMs,
+  });
+
+  const activeTabTracker = createActiveTabTracker(browserApi, {
+    isInheritModeEnabled: () => settingsState.isNewTabInheritModeEnabled(),
+    isTabIgnored: (tabId) => tabWatcher.isTabIgnored(tabId),
   });
 
   const containerGrouper = createContainerGrouper(browserApi, {
@@ -83,6 +89,7 @@ export function createBackgroundController(browserApi, options = {}) {
     browserApi,
     settingsState,
     tabWatcher,
+    activeTabTracker,
     externalLinkWatcher,
     closedSessionCleaner,
     existingTabMatcher,
@@ -126,6 +133,7 @@ export function createBackgroundController(browserApi, options = {}) {
     await Promise.all([
       closedSessionCleaner.purge(),
       stampExistingTabs(),
+      activeTabTracker.init(),
       permissionsController.verifyTabsPermission(),
       permissionsController.verifyExternalLinkPermissions(),
       containerGrouper.init(),
@@ -168,6 +176,7 @@ export function createBackgroundController(browserApi, options = {}) {
     listeners.addEvent(browserApi.tabs?.onCreated, async (tab) => {
       // Track synchronously before any await so webRequest.onBeforeRequest and tab creation ordering see this tab immediately.
       externalLinkWatcher.trackCreatedTab(tab);
+      activeTabTracker.handleTabCreated(tab);
       containerGrouper.trackTabCreated(tab);
       const wasReady = settingsLatch.isReady();
       await settingsLatch.ensure();
@@ -184,13 +193,21 @@ export function createBackgroundController(browserApi, options = {}) {
         }
       }
       await tabWatcher.handleTabCreated(currentTab);
+      if (tabWatcher.isTabIgnored(currentTab.id)) {
+        activeTabTracker.clearCapturedSource(currentTab.id);
+      }
       if (settingsState.isGroupByContainerEnabled()) {
         await containerGrouper.handleTabCreated(currentTab);
       }
     });
 
+    listeners.addEvent(browserApi.tabs?.onActivated, (activeInfo) => {
+      activeTabTracker.handleTabActivated(activeInfo);
+    });
+
     listeners.addEvent(browserApi.tabs?.onUpdated, (tabId, changeInfo, updatedTab) => {
       externalLinkWatcher.handleTabUpdated(tabId, changeInfo, updatedTab);
+      activeTabTracker.handleTabUpdated(tabId, changeInfo, updatedTab);
       const redirectPromise = redirectTracker.handleTabUpdated(
         tabId,
         changeInfo,
@@ -210,6 +227,7 @@ export function createBackgroundController(browserApi, options = {}) {
     listeners.addEvent(browserApi.tabs?.onRemoved, async (tabId, removeInfo) => {
       externalLinkWatcher.handleTabRemoved(tabId);
       tabWatcher.handleTabRemoved(tabId);
+      activeTabTracker.handleTabRemoved(tabId);
       sessionRestoreTracker.handleTabRemoved(tabId);
       await redirectTracker.handleTabRemoved(tabId);
       containerGrouper.forgetTab(tabId);
@@ -243,6 +261,7 @@ export function createBackgroundController(browserApi, options = {}) {
       }
     );
     listeners.addEvent(browserApi.windows?.onRemoved, async (windowId) => {
+      activeTabTracker.handleWindowRemoved(windowId);
       await containerGrouper.handleWindowRemoved(windowId);
       await closedSessionCleaner.purge();
     });
@@ -330,6 +349,7 @@ export function createBackgroundController(browserApi, options = {}) {
 
   return {
     ensureInitialized: () => initLatch.ensure(),
+    getNewTabMode: () => settingsState.getNewTabMode(),
     isNewTabModeEnabled: () => settingsState.isNewTabModeEnabled(),
     isExternalLinkModeEnabled: () => settingsState.isExternalLinkModeEnabled(),
     isGroupByContainerEnabled: () => settingsState.isGroupByContainerEnabled(),
@@ -338,6 +358,7 @@ export function createBackgroundController(browserApi, options = {}) {
     destroy() {
       pickerLauncher.destroy();
       tabWatcher.destroy();
+      activeTabTracker.destroy();
       externalLinkWatcher.destroy();
       void redirectTracker.destroy();
       closedSessionCleaner.destroy();

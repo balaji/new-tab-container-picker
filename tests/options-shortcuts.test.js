@@ -112,7 +112,7 @@ test("destroy unregisters all DOM, window, and storage listeners", async () => {
     win: dom.win,
   });
 
-  assert.equal(dom.openOnNewTabInput.listeners.get("change").length, 1);
+  assert.equal(dom.newTabModeSelect.listeners.get("change").length, 1);
   assert.equal(dom.openOnExternalLinkInput.listeners.get("change").length, 1);
   assert.equal(dom.autoOpenInput.listeners.get("change").length, 1);
   assert.equal(dom.groupByContainerInput.listeners.get("change").length, 1);
@@ -128,7 +128,7 @@ test("destroy unregisters all DOM, window, and storage listeners", async () => {
 
   controller.destroy();
 
-  assert.equal(dom.openOnNewTabInput.listeners.get("change").length, 0);
+  assert.equal(dom.newTabModeSelect.listeners.get("change").length, 0);
   assert.equal(dom.openOnExternalLinkInput.listeners.get("change").length, 0);
   assert.equal(dom.autoOpenInput.listeners.get("change").length, 0);
   assert.equal(dom.groupByContainerInput.listeners.get("change").length, 0);

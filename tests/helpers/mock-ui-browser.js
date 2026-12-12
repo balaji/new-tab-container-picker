@@ -237,6 +237,9 @@ export function createMockOptionsBrowser(initialStore = {}, options = {}) {
   const permissionRemoveCalls = [];
   const callOrder = [];
   let hasOptionalPerms = options.hasOptionalPerms ?? true;
+  const grantedPermsSet = options.grantedPermissions
+    ? new Set(options.grantedPermissions)
+    : null;
 
   const browserApi = {
     storage: {
@@ -277,7 +280,10 @@ export function createMockOptionsBrowser(initialStore = {}, options = {}) {
       },
     },
     permissions: {
-      async contains() {
+      async contains({ permissions = [] } = {}) {
+        if (grantedPermsSet) {
+          return permissions.every((p) => grantedPermsSet.has(p));
+        }
         return hasOptionalPerms;
       },
       async request(req) {
@@ -290,11 +296,21 @@ export function createMockOptionsBrowser(initialStore = {}, options = {}) {
           return false;
         }
         hasOptionalPerms = true;
+        if (grantedPermsSet) {
+          for (const p of req?.permissions ?? []) {
+            grantedPermsSet.add(p);
+          }
+        }
         return true;
       },
       async remove(req) {
         callOrder.push(["permissions.remove", req]);
         permissionRemoveCalls.push(req);
+        if (grantedPermsSet) {
+          for (const p of req?.permissions ?? []) {
+            grantedPermsSet.delete(p);
+          }
+        }
         return true;
       },
     },

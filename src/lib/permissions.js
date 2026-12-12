@@ -1,5 +1,7 @@
 export const NEWTAB_OPTIONAL_PERMISSIONS = Object.freeze(["tabs", "sessions"]);
 
+export const NEWTAB_INHERIT_OPTIONAL_PERMISSIONS = Object.freeze(["tabs"]);
+
 export const EXTERNAL_LINK_OPTIONAL_PERMISSIONS = Object.freeze([
   "tabs",
   "sessions",
@@ -14,6 +16,12 @@ export const EXTERNAL_LINK_REQUIRED_PERMISSIONS = Object.freeze([
 ]);
 
 export const EXTERNAL_LINK_REVOCABLE_PERMISSIONS = Object.freeze([
+  "webRequest",
+  "webRequestBlocking",
+]);
+
+export const EXTERNAL_LINK_REVOCABLE_WITH_INHERIT_PERMISSIONS = Object.freeze([
+  "sessions",
   "webRequest",
   "webRequestBlocking",
 ]);

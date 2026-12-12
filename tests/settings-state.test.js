@@ -20,16 +20,19 @@ function createMockBrowserForSettings(localData = {}) {
   };
 }
 
-test("init loads openOnNewTab, openOnExternalLink, autoOpenSingleMatch, and groupTabsByContainer from storage.local", async () => {
+test("init loads newTabMode (and legacy openOnNewTab), openOnExternalLink, autoOpenSingleMatch, and groupTabsByContainer from storage.local", async () => {
   const defaultMock = createMockBrowserForSettings();
   const defaultState = createSettingsState(defaultMock.api);
   await defaultState.init();
+  assert.equal(defaultState.getNewTabMode(), "default");
   assert.equal(defaultState.isNewTabModeEnabled(), false);
+  assert.equal(defaultState.isNewTabPickerModeEnabled(), false);
+  assert.equal(defaultState.isNewTabInheritModeEnabled(), false);
   assert.equal(defaultState.isExternalLinkModeEnabled(), false);
   assert.equal(defaultState.isGroupByContainerEnabled(), false);
   assert.equal(defaultState.getContainerGroupOrder(), "container-order");
   assert.deepEqual(defaultState.getSettings(), {
-    openOnNewTab: false,
+    newTabMode: "default",
     openOnExternalLink: false,
     focusExistingTabOnExternalLink: false,
     autoOpenSingleMatch: false,
@@ -49,12 +52,15 @@ test("init loads openOnNewTab, openOnExternalLink, autoOpenSingleMatch, and grou
   });
   const enabledState = createSettingsState(enabledMock.api);
   await enabledState.init();
+  assert.equal(enabledState.getNewTabMode(), "picker");
   assert.equal(enabledState.isNewTabModeEnabled(), true);
+  assert.equal(enabledState.isNewTabPickerModeEnabled(), true);
+  assert.equal(enabledState.isNewTabInheritModeEnabled(), false);
   assert.equal(enabledState.isExternalLinkModeEnabled(), true);
   assert.equal(enabledState.isGroupByContainerEnabled(), true);
   assert.equal(enabledState.getContainerGroupOrder(), "oldest-tab");
   assert.deepEqual(enabledState.getSettings(), {
-    openOnNewTab: true,
+    newTabMode: "picker",
     openOnExternalLink: true,
     focusExistingTabOnExternalLink: false,
     autoOpenSingleMatch: true,
@@ -63,11 +69,21 @@ test("init loads openOnNewTab, openOnExternalLink, autoOpenSingleMatch, and grou
     containerGroupOrder: "oldest-tab",
     containerShortcuts: {},
   });
+
+  const inheritMock = createMockBrowserForSettings({
+    newTabMode: "inherit-current",
+  });
+  const inheritState = createSettingsState(inheritMock.api);
+  await inheritState.init();
+  assert.equal(inheritState.getNewTabMode(), "inherit-current");
+  assert.equal(inheritState.isNewTabModeEnabled(), true);
+  assert.equal(inheritState.isNewTabPickerModeEnabled(), false);
+  assert.equal(inheritState.isNewTabInheritModeEnabled(), true);
 });
 
 test("handleStorageChanged guards non-local areas and normalizes invalid values", async () => {
   const mock = createMockBrowserForSettings({
-    openOnNewTab: true,
+    newTabMode: "picker",
     openOnExternalLink: false,
     autoOpenSingleMatch: false,
     extensionEnabled: true,
@@ -80,7 +96,7 @@ test("handleStorageChanged guards non-local areas and normalizes invalid values"
   assert.equal(state.isExternalLinkModeEnabled(), false);
   assert.equal(state.isGroupByContainerEnabled(), false);
 
-  state.handleStorageChanged({ openOnNewTab: { newValue: false } }, "sync");
+  state.handleStorageChanged({ newTabMode: { newValue: "default" } }, "sync");
   assert.equal(state.isNewTabModeEnabled(), true);
 
   state.handleStorageChanged(null, "local");
@@ -88,7 +104,7 @@ test("handleStorageChanged guards non-local areas and normalizes invalid values"
 
   state.handleStorageChanged(
     {
-      openOnNewTab: { newValue: false },
+      newTabMode: { newValue: "inherit-current" },
       openOnExternalLink: { newValue: true },
       autoOpenSingleMatch: { newValue: true },
       groupTabsByContainer: { newValue: true },
@@ -97,7 +113,7 @@ test("handleStorageChanged guards non-local areas and normalizes invalid values"
     "local"
   );
   assert.deepEqual(state.getSettings(), {
-    openOnNewTab: false,
+    newTabMode: "inherit-current",
     openOnExternalLink: true,
     focusExistingTabOnExternalLink: false,
     autoOpenSingleMatch: true,
@@ -106,14 +122,16 @@ test("handleStorageChanged guards non-local areas and normalizes invalid values"
     containerGroupOrder: "oldest-tab",
     containerShortcuts: {},
   });
-  assert.equal(state.isNewTabModeEnabled(), false);
+  assert.equal(state.getNewTabMode(), "inherit-current");
+  assert.equal(state.isNewTabModeEnabled(), true);
+  assert.equal(state.isNewTabInheritModeEnabled(), true);
   assert.equal(state.isExternalLinkModeEnabled(), true);
   assert.equal(state.isGroupByContainerEnabled(), true);
   assert.equal(state.getContainerGroupOrder(), "oldest-tab");
 
   state.handleStorageChanged(
     {
-      openOnNewTab: { newValue: "not-a-bool" },
+      newTabMode: { newValue: "not-a-mode" },
       openOnExternalLink: { newValue: "yes" },
       autoOpenSingleMatch: { newValue: 123 },
       groupTabsByContainer: { newValue: "yes" },
@@ -122,7 +140,7 @@ test("handleStorageChanged guards non-local areas and normalizes invalid values"
     "local"
   );
   assert.deepEqual(state.getSettings(), {
-    openOnNewTab: false,
+    newTabMode: "default",
     openOnExternalLink: false,
     focusExistingTabOnExternalLink: false,
     autoOpenSingleMatch: false,
@@ -135,7 +153,7 @@ test("handleStorageChanged guards non-local areas and normalizes invalid values"
 
 test("extensionEnabled=false suspends interception and grouping modes without losing stored preferences", async () => {
   const mock = createMockBrowserForSettings({
-    openOnNewTab: true,
+    newTabMode: "inherit-current",
     openOnExternalLink: true,
     groupTabsByContainer: true,
     extensionEnabled: false,
@@ -143,14 +161,18 @@ test("extensionEnabled=false suspends interception and grouping modes without lo
   const state = createSettingsState(mock.api);
   await state.init();
   assert.equal(state.isExtensionEnabled(), false);
+  assert.equal(state.getNewTabMode(), "default");
   assert.equal(state.isNewTabModeEnabled(), false);
+  assert.equal(state.isNewTabInheritModeEnabled(), false);
   assert.equal(state.isExternalLinkModeEnabled(), false);
   assert.equal(state.isGroupByContainerEnabled(), false);
-  assert.equal(state.getSettings().openOnNewTab, true);
+  assert.equal(state.getSettings().newTabMode, "inherit-current");
   assert.equal(state.getSettings().groupTabsByContainer, true);
 
   state.handleStorageChanged({ extensionEnabled: { newValue: true } }, "local");
+  assert.equal(state.getNewTabMode(), "inherit-current");
   assert.equal(state.isNewTabModeEnabled(), true);
+  assert.equal(state.isNewTabInheritModeEnabled(), true);
   assert.equal(state.isExternalLinkModeEnabled(), true);
   assert.equal(state.isGroupByContainerEnabled(), true);
 

@@ -3,7 +3,9 @@ import {
   EXTERNAL_LINK_OPTIONAL_PERMISSIONS,
   EXTERNAL_LINK_PERMISSION_QUERY,
   EXTERNAL_LINK_REVOCABLE_PERMISSIONS,
+  EXTERNAL_LINK_REVOCABLE_WITH_INHERIT_PERMISSIONS,
   hasPermissions,
+  NEWTAB_INHERIT_OPTIONAL_PERMISSIONS,
   NEWTAB_OPTIONAL_PERMISSIONS,
   removePermissions,
   requestPermissions,
@@ -11,23 +13,27 @@ import {
 import {
   applySettingsChanges,
   DEFAULT_SETTINGS,
+  NEW_TAB_MODE_DEFAULT,
+  NEW_TAB_MODE_INHERIT_CURRENT,
+  NEW_TAB_MODE_PICKER,
   STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH,
   STORAGE_KEY_CONTAINER_GROUP_ORDER,
   STORAGE_KEY_FOCUS_EXISTING_TAB,
   STORAGE_KEY_GROUP_BY_CONTAINER,
+  STORAGE_KEY_NEW_TAB_MODE,
   STORAGE_KEY_OPEN_ON_EXTERNAL_LINK,
-  STORAGE_KEY_OPEN_ON_NEW_TAB,
   saveSettings,
   VALID_CONTAINER_GROUP_ORDERS,
+  VALID_NEW_TAB_MODES,
 } from "../lib/settings.js";
 
 /**
- * Manage options-page checkboxes, group-order select, optional permission prompts,
+ * Manage options-page checkboxes, selects, optional permission prompts,
  * and live storage synchronization.
  * @param {{
  *   browserApi?: object,
  *   elements: {
- *     openOnNewTabInput?: HTMLInputElement | null,
+ *     newTabModeSelect?: HTMLSelectElement | null,
  *     openOnExternalLinkInput?: HTMLInputElement | null,
  *     focusExistingTabInput?: HTMLInputElement | null,
  *     focusExistingTabRow?: HTMLElement | null,
@@ -49,7 +55,7 @@ export function createSettingsForm({
   isDestroyed,
 }) {
   const {
-    openOnNewTabInput,
+    newTabModeSelect,
     openOnExternalLinkInput,
     focusExistingTabInput,
     focusExistingTabRow,
@@ -60,7 +66,6 @@ export function createSettingsForm({
   } = elements;
 
   const checkboxBindings = [
-    { key: STORAGE_KEY_OPEN_ON_NEW_TAB, input: openOnNewTabInput },
     { key: STORAGE_KEY_OPEN_ON_EXTERNAL_LINK, input: openOnExternalLinkInput },
     { key: STORAGE_KEY_FOCUS_EXISTING_TAB, input: focusExistingTabInput },
     { key: STORAGE_KEY_AUTO_OPEN_SINGLE_MATCH, input: autoOpenInput },
@@ -101,7 +106,14 @@ export function createSettingsForm({
     syncSubRowState(containerGroupOrderRow, containerGroupOrderSelect, disabled);
   }
 
+  function syncNewTabModeControl() {
+    if (newTabModeSelect) {
+      newTabModeSelect.value = currentSettings[STORAGE_KEY_NEW_TAB_MODE];
+    }
+  }
+
   function syncControls() {
+    syncNewTabModeControl();
     for (const { key, input } of checkboxBindings) {
       if (input) {
         input.checked = Boolean(currentSettings[key]);
@@ -162,13 +174,54 @@ export function createSettingsForm({
     return true;
   }
 
-  function handleOpenOnNewTabChange() {
-    return handlePermissionGatedToggle({
-      key: STORAGE_KEY_OPEN_ON_NEW_TAB,
-      input: openOnNewTabInput,
-      permissionQuery: { permissions: NEWTAB_OPTIONAL_PERMISSIONS },
-      deniedMessage: "Permission is required to open on new tabs",
-    });
+  function getRequiredPermissionsForNewTabMode(mode) {
+    if (mode === NEW_TAB_MODE_PICKER) {
+      return NEWTAB_OPTIONAL_PERMISSIONS;
+    }
+    if (mode === NEW_TAB_MODE_INHERIT_CURRENT) {
+      return NEWTAB_INHERIT_OPTIONAL_PERMISSIONS;
+    }
+    return null;
+  }
+
+  async function handleNewTabModeChange() {
+    if (!newTabModeSelect) {
+      return;
+    }
+    const candidate = newTabModeSelect.value;
+    const nextMode = VALID_NEW_TAB_MODES.includes(candidate)
+      ? candidate
+      : NEW_TAB_MODE_DEFAULT;
+
+    const requiredPerms = getRequiredPermissionsForNewTabMode(nextMode);
+    if (requiredPerms) {
+      // Request optional permissions synchronously before any await to preserve the user gesture.
+      const granted = await requestPermissions(browserApi?.permissions, {
+        permissions: requiredPerms,
+      });
+      if (isDestroyed()) {
+        return;
+      }
+      if (!granted) {
+        newTabModeSelect.value = currentSettings[STORAGE_KEY_NEW_TAB_MODE];
+        showStatus("Permission is required to customize new tabs", true);
+        return;
+      }
+    }
+
+    try {
+      const saved = await saveSettings(browserApi?.storage?.local, {
+        [STORAGE_KEY_NEW_TAB_MODE]: nextMode,
+      });
+      if (!saved) {
+        throw new Error("Storage unavailable");
+      }
+      currentSettings[STORAGE_KEY_NEW_TAB_MODE] = nextMode;
+      showStatus("Saved", false);
+    } catch {
+      newTabModeSelect.value = currentSettings[STORAGE_KEY_NEW_TAB_MODE];
+      showStatus("Could not save setting", true);
+    }
   }
 
   async function handleOpenOnExternalLinkChange() {
@@ -189,9 +242,13 @@ export function createSettingsForm({
       !isDestroyed() &&
       currentSettings[STORAGE_KEY_OPEN_ON_EXTERNAL_LINK] === false
     ) {
-      const permissionsToRemove = currentSettings[STORAGE_KEY_OPEN_ON_NEW_TAB]
-        ? EXTERNAL_LINK_REVOCABLE_PERMISSIONS
-        : EXTERNAL_LINK_OPTIONAL_PERMISSIONS;
+      const newTabMode = currentSettings[STORAGE_KEY_NEW_TAB_MODE];
+      const permissionsToRemove =
+        newTabMode === NEW_TAB_MODE_PICKER
+          ? EXTERNAL_LINK_REVOCABLE_PERMISSIONS
+          : newTabMode === NEW_TAB_MODE_INHERIT_CURRENT
+            ? EXTERNAL_LINK_REVOCABLE_WITH_INHERIT_PERMISSIONS
+            : EXTERNAL_LINK_OPTIONAL_PERMISSIONS;
       await removePermissions(browserApi?.permissions, {
         permissions: permissionsToRemove,
         origins: EXTERNAL_LINK_OPTIONAL_ORIGINS,
@@ -259,6 +316,10 @@ export function createSettingsForm({
     );
     currentSettings = /** @type {typeof DEFAULT_SETTINGS} */ (next);
 
+    if (changedKeys.has(STORAGE_KEY_NEW_TAB_MODE)) {
+      syncNewTabModeControl();
+    }
+
     for (const { key, input } of checkboxBindings) {
       if (input && changedKeys.has(key)) {
         input.checked = Boolean(currentSettings[key]);
@@ -284,17 +345,21 @@ export function createSettingsForm({
     }
   }
 
-  async function reconcilePermissionSetting(key, permissionQuery) {
-    if (currentSettings[key] !== true) {
+  async function reconcilePermissionSetting(
+    key,
+    permissionQuery,
+    fallbackValue = false
+  ) {
+    if (currentSettings[key] === fallbackValue) {
       return;
     }
     const granted = await hasPermissions(browserApi?.permissions, permissionQuery, {
       fallback: true,
     });
     if (!granted) {
-      currentSettings[key] = false;
+      currentSettings[key] = fallbackValue;
       try {
-        await saveSettings(browserApi?.storage?.local, { [key]: false });
+        await saveSettings(browserApi?.storage?.local, { [key]: fallbackValue });
       } catch {
         // Ignore persistence errors during startup permission reconciliation
       }
@@ -303,18 +368,25 @@ export function createSettingsForm({
 
   async function initialize(settings) {
     currentSettings = { ...settings };
-    await reconcilePermissionSetting(STORAGE_KEY_OPEN_ON_NEW_TAB, {
-      permissions: NEWTAB_OPTIONAL_PERMISSIONS,
-    });
+    const newTabMode = currentSettings[STORAGE_KEY_NEW_TAB_MODE];
+    const requiredNewTabPerms = getRequiredPermissionsForNewTabMode(newTabMode);
+    if (requiredNewTabPerms) {
+      await reconcilePermissionSetting(
+        STORAGE_KEY_NEW_TAB_MODE,
+        { permissions: requiredNewTabPerms },
+        NEW_TAB_MODE_DEFAULT
+      );
+    }
     await reconcilePermissionSetting(
       STORAGE_KEY_OPEN_ON_EXTERNAL_LINK,
-      EXTERNAL_LINK_PERMISSION_QUERY
+      EXTERNAL_LINK_PERMISSION_QUERY,
+      false
     );
     syncControls();
   }
 
   function attachListeners() {
-    listeners.addDom(openOnNewTabInput, "change", handleOpenOnNewTabChange);
+    listeners.addDom(newTabModeSelect, "change", handleNewTabModeChange);
     listeners.addDom(openOnExternalLinkInput, "change", handleOpenOnExternalLinkChange);
     listeners.addDom(focusExistingTabInput, "change", handleFocusExistingTabChange);
     listeners.addDom(autoOpenInput, "change", handleAutoOpenChange);

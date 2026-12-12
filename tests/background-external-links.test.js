@@ -68,7 +68,7 @@ test("9. Opt-in openOnExternalLink intercepts external links before loading, ope
   await mock.simulateTabUpdate(customizeTab.id, { status: "complete" });
   assert.equal(mock.tabsMap.get(customizeTab.id).url, "about:blank");
 
-  // Normal Cmd+T (with openOnNewTab=false) followed by typing a URL is NOT intercepted
+  // Normal Cmd+T (with newTabMode="default") followed by typing a URL is NOT intercepted
   const normalNewTab = await mock.simulateNewTab({ url: "about:blank" });
   await mock.simulateTabUpdate(normalNewTab.id, { url: "about:newtab" });
   const typedRes = await mock.simulateBeforeRequest({
@@ -157,7 +157,7 @@ test("10. openOnExternalLink disables cleanly when webRequest or origin permissi
 
   // Revoking host origins at runtime disables openOnExternalLink and detaches listener
   const revokeMock = createMockBrowser({
-    localStorage: { openOnExternalLink: true, openOnNewTab: true },
+    localStorage: { openOnExternalLink: true, newTabMode: "picker" },
     permissions: ["tabs", "sessions", "webRequest", "webRequestBlocking"],
     origins: ["http://*/*", "https://*/*"],
   });
@@ -170,7 +170,7 @@ test("10. openOnExternalLink disables cleanly when webRequest or origin permissi
   assert.equal(revokeCtrl.isExternalLinkModeEnabled(), false);
   assert.equal(revokeMock.localStore.openOnExternalLink, false);
   assert.equal(revokeMock.webRequestListeners.size, 0);
-  // openOnNewTab remains unaffected when only host origins are revoked
+  // newTabMode remains unaffected when only host origins are revoked
   assert.equal(revokeCtrl.isNewTabModeEnabled(), true);
 
   revokeCtrl.destroy();

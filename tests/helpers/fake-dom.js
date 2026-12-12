@@ -425,7 +425,7 @@ export function createPickerFakeDom(search = "") {
 }
 
 export function createOptionsFakeDom() {
-  const openOnNewTabInput = new FakeElement("setting-open-on-new-tab");
+  const newTabModeSelect = new FakeElement("setting-new-tab-mode");
   const openOnExternalLinkInput = new FakeElement("setting-open-on-external-link");
   const autoOpenInput = new FakeElement("setting-auto-open");
   const groupByContainerInput = new FakeElement("setting-group-by-container");
@@ -441,7 +441,7 @@ export function createOptionsFakeDom() {
   };
 
   const byId = new Map([
-    ["setting-open-on-new-tab", openOnNewTabInput],
+    ["setting-new-tab-mode", newTabModeSelect],
     ["setting-open-on-external-link", openOnExternalLinkInput],
     ["setting-auto-open", autoOpenInput],
     ["setting-group-by-container", groupByContainerInput],
@@ -479,7 +479,8 @@ export function createOptionsFakeDom() {
     doc,
     win,
     winListeners,
-    openOnNewTabInput,
+    newTabModeSelect,
+    openOnExternalLinkInput,
     openOnExternalLinkInput,
     autoOpenInput,
     groupByContainerInput,
